@@ -83,12 +83,38 @@ class RefusalTests(unittest.TestCase):
         self.assertTrue(guard.check(assess(items(call,output)),now=101))
         for now in (105.01,106):
             guard=inert.Guard(Mock());guard.check(assess(items(call)),now=100.1)
-            with self.subTest(now=now),self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
-                guard.check(assess(items(call,output)),now=now)
+            with self.subTest(now=now):
+                self.assertTrue(guard.check(assess(items(call,output)),now=now))
         with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
             inert.Guard(Mock()).check(assess(items(call)),final=True,now=100.1)
         with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
             inert.Guard(Mock()).check(assess(items(call)),now=105.01)
+
+    def test_slow_configuration_does_not_spend_missing_proof_deadline(self):
+        at=time.time();call,output=pair(at=at)
+        checker=Mock(side_effect=lambda:time.sleep(5.1))
+        guard=inert.Guard(checker)
+        self.assertFalse(guard.check(assess(items(call))))
+        self.assertFalse(guard.check(assess(items(call))))
+        self.assertTrue(guard.check(assess(items(call,output))))
+        self.assertEqual(checker.call_count,1)
+
+    def test_only_own_check_time_is_excluded_and_native_deadline_stays_strict(self):
+        clock=[100.1]
+        def slow_check():clock[0]+=5.1
+        call,output=pair();checker=Mock(side_effect=slow_check)
+        with patch.object(inert.time,'time',side_effect=lambda:clock[0]):
+            guard=inert.Guard(checker)
+            self.assertFalse(guard.check(assess(items(call))))
+            clock[0]+=4.8
+            self.assertFalse(guard.check(assess(items(call))))
+            clock[0]+=.2
+            with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
+                guard.check(assess(items(call)))
+            self.assertEqual(checker.call_count,1)
+        output['internal_chat_message_metadata_passthrough']['create_time']=105.01
+        with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
+            assess(items(call,output))
 
     def test_hook_requires_exact_argument_call_thread_and_denial(self):
         for tool in sorted(inert.INPUT_TOOLS):
@@ -128,6 +154,44 @@ class RefusalTests(unittest.TestCase):
         checker.side_effect=ValueError('CODEX_CONFIGURATION_CHANGED')
         with self.assertRaises(ValueError):guard.check(result,final=True,now=103)
 
+    def test_configuration_once_per_new_refusal_and_again_at_final_audit(self):
+        first=pair(ident='one');second=pair(ident='two')
+        checker=Mock();guard=inert.Guard(checker)
+        guard.check(assess(items(first[0])),now=100.1)
+        guard.check(assess(items(*first)),now=101)
+        guard.check(assess(items(*first,*second)),now=102)
+        guard.check(assess(items(*first,*second)),now=103)
+        self.assertEqual(checker.call_count,2)
+        guard.check(assess(items(*first,*second)),final=True,now=106)
+        self.assertEqual(checker.call_count,3)
+        checker.reset_mock()
+        guard=inert.Guard(checker,previous=['one'])
+        guard.check(assess(items(*first)),now=107)
+        checker.assert_not_called()
+        guard.check(assess(items(*first,*second)),now=108)
+        checker.assert_called_once()
+
+    def test_call_arriving_during_configuration_excludes_only_overlapping_time(self):
+        clock=[100.1]
+        def slow_check():clock[0]+=5.1
+        first=pair(ident='one');second=pair(ident='two',at=102)
+        with patch.object(inert.time,'time',side_effect=lambda:clock[0]):
+            guard=inert.Guard(slow_check)
+            guard.check(assess(items(*first)))
+            self.assertFalse(guard.check(assess(items(*first,second[0]))))
+            clock[0]+=4.9
+            self.assertFalse(guard.check(assess(items(*first,second[0]))))
+            clock[0]+=.2
+            with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
+                guard.check(assess(items(*first,second[0])))
+
+    def test_pending_timestamp_change_cannot_extend_observation_deadline(self):
+        call,_=pair();guard=inert.Guard(Mock())
+        self.assertFalse(guard.check(assess(items(call)),now=100.1))
+        call['internal_chat_message_metadata_passthrough']['create_time']=104
+        with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
+            guard.check(assess(items(call)),now=105.1)
+
     def test_inert_user_input_does_not_become_facts_delivery(self):
         call,output=pair('request_user_input')
         fact={'type':'function_call','name':'operation','call_id':'facts','arguments':'{"operation":"status"}'}
@@ -153,6 +217,37 @@ class RefusalTests(unittest.TestCase):
 
 
 class NativeFormatStubTests(fixtures.ProfileFixture, unittest.TestCase):
+    def hook_fixture(self):
+        folder=self.profile/'auth-config/sessions';folder.mkdir()
+        (folder/'rollout-stub.jsonl').write_text(json.dumps({'type':'session_meta','payload':{'id':'thread'}})+'\n'+
+            ''.join(json.dumps({'type':'response_item','payload':v})+'\n' for v in items(*pair())))
+        client.save(self.profile/'state.json',{'thread_id':'thread','runs':[{'status':'running','prior_call_ids':[]}]})
+        return json.loads((self.profile/'policy.json').read_text()), {
+            'hook_event_name':'PreToolUse','tool_name':client.TOOL,'session_id':'thread'}
+
+    def test_facts_hook_uses_small_pins_without_full_verification(self):
+        policy,request=self.hook_fixture()
+        with patch.object(client,'verify',side_effect=AssertionError('full verification in hook')):
+            for _ in range(3):
+                self.assertEqual(client.hook_decision(policy,request)['hookSpecificOutput']['permissionDecision'],'allow')
+
+    def test_facts_hook_refuses_changed_pins_and_policy_identity(self):
+        policy,request=self.hook_fixture()
+        for name in ('config.json','policy.json','prompt.md','message.txt','offered-tool-policy.json'):
+            path=self.profile/name;before=path.read_bytes()
+            try:
+                path.write_bytes(before+b' ')
+                with self.subTest(name=name):
+                    self.assertEqual(client.hook_decision(policy,request)['hookSpecificOutput']['permissionDecision'],'deny')
+            finally:path.write_bytes(before)
+        launch=self.profile/'launch.json';before=launch.read_bytes()
+        try:
+            client.save(launch,{**self.config,'tool_declaration_sha256':'0'*64})
+            self.assertEqual(client.hook_decision(policy,request)['hookSpecificOutput']['permissionDecision'],'deny')
+        finally:launch.write_bytes(before)
+        self.assertEqual(client.hook_decision({**policy,'session_home':str(self.root)},request)
+                         ['hookSpecificOutput']['permissionDecision'],'deny')
+
     def fake(self, scenario):
         # The original native event shape is retained. Only IDs, timestamps and
         # the terminal outcome change; no real client or network is invoked.

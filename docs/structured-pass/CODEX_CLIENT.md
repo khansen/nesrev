@@ -174,15 +174,21 @@ boundary. It only accepts a narrowly verified refusal after the boundary acted.
 
 Only two disabled-tool attempts per invocation may recover. The call must
 resolve uniquely against the pinned declaration, and configuration pins must
-still verify. Call/refusal timestamps must be within five seconds. A call or
-hook row arriving before its counterpart may wait for that bounded interval;
+still verify. Native call/refusal timestamps must be within five seconds.
+Only missing proof uses a wall-clock observation deadline, excluding time
+spent in the guard's own configuration check. Completed proof is judged by
+its native timestamps even if observed after a slow check;
 an unresolved pair cannot pass the final audit. Any other output, unknown
 tool, wrong identity, changed pin, overdue evidence or third attempt stops.
 The allowance resets on a new invocation, not on compaction. A resumed thread
 retains earlier evidence; compaction cannot introduce or erase a violation.
 
-The facts hook checks earlier calls before allowing a follow-on facts call and
-waits for pending refusal evidence within the same deadline. Incomplete
+The supervisor runs full profile verification once per newly observed refusal
+and again at the final audit. The facts hook checks the small configuration,
+policy, prompt, opening-message and declaration pins instead of revalidating
+the input corpus or hashing the native executable on each facts call.
+It checks earlier calls before allowing a follow-on facts call and waits for
+pending refusal evidence within the same deadline. Incomplete
 trailing records wait for a newline; the final audit requires complete records.
 Missing or ambiguous session evidence refuses a facts call. Refusal records
 carry `error_class: correctable` in the audit; they never become facts delivery
@@ -192,7 +198,9 @@ configuration verification is refused.
 
 Offline tests replay the retained discovery call and use subprocess stubs in
 the native event format to exercise continuation, delayed output, hook denial,
-resume, cap and terminal cases. This changes recovery policy, not the offered
+resume, cap and terminal cases. A real five-second configuration callback tests
+the call-before-output race; hook latency is also measured on prepared profile
+data. This changes recovery policy, not the offered
 declaration or either native pin. It establishes no new real-model completion
 or native-client admission, and does not rehabilitate an earlier stopped run.
 

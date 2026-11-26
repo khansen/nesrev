@@ -743,6 +743,26 @@ def compaction_configuration(config, settings, authority=None):
                     'CODEX_COMPACTION_AUTHORIZATION')
 
 
+def verify_hook_pins(root, policy):
+    """Check small launch pins without revalidating the input corpus."""
+    root = Path(root).resolve()
+    config = json.loads((root / 'launch.json').read_bytes())
+    require(config['tool_declaration_sha256'] == phase_declaration(config.get('service_profile','corridor')),
+            'CODEX_TOOL_DECLARATION_CHANGED')
+    for name in ('config.json', 'policy.json', 'prompt.md', 'message.txt', 'offered-tool-policy.json'):
+        path = root / name
+        require(sha(path) == config['files'].get(str(path)), 'CODEX_CONFIGURATION_CHANGED')
+    require(sha(root / 'config.json') == config['configuration_sha256'], 'CODEX_CONFIGURATION_CHANGED')
+    compaction_configuration(config, json.loads((root / 'config.json').read_bytes()))
+    require(policy == json.loads((root / 'policy.json').read_bytes())
+            and policy['profile_root'] == str(root) and policy['tool'] == TOOL
+            and policy['session_home'] == str(auth_home(root, config))
+            and policy['log'] == str(root / 'hooks.jsonl')
+            and policy['declaration_sha256'] == config['tool_declaration_sha256'],
+            'CODEX_CONFIGURATION_CHANGED')
+    return config
+
+
 def verify(root):
     root = Path(root).resolve()
     config = json.loads((root / 'launch.json').read_text())
@@ -1002,8 +1022,8 @@ def hook_decision(policy, request):
     if allowed and policy.get('session_home'):
         try:
             if policy.get('profile_root'):
+                verify_hook_pins(policy['profile_root'], policy)
                 monitor = HookMonitor(policy['log'], recover_inert=True)
-                guard = inert.Guard(lambda: verify(policy['profile_root']))
                 # Use the supervisor's pre-launch boundary, not the calls already
                 # visible now: those include attempts in this invocation.
                 state = json.loads((Path(policy['profile_root'])/'state.json').read_bytes())
@@ -1011,7 +1031,8 @@ def hook_decision(policy, request):
                 require(len(active) == 1 and isinstance(active[0].get('prior_call_ids'), list)
                         and state['thread_id'] in (None, request.get('session_id')),
                         'CODEX_FORBIDDEN_SESSION_CALL')
-                guard.previous = set(active[0]['prior_call_ids'])
+                guard = inert.Guard(lambda: verify_hook_pins(policy['profile_root'], policy),
+                                    previous=active[0]['prior_call_ids'])
                 while True:
                     monitor.poll()
                     if poll_session(policy['session_home'], request.get('session_id'), required=True,

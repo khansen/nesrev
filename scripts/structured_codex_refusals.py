@@ -113,26 +113,29 @@ class Guard:
     def __init__(self, configuration_check, previous=()):
         self.configuration_check = configuration_check
         self.previous = set(previous)
+        self.checked = set(previous)
+        self.check_intervals = []
         self.waiting = {}
-        self.checked = set()
 
     def check(self, result, *, final=False, now=None):
         now = time.time() if now is None else now
         rows = result['recoveries'] + result['pending']
         require(len({r['call_id'] for r in rows} - self.previous) <= MAX_REFUSALS)
-        for row in rows:
-            key = row['call_id']
-            if key in self.waiting:
-                require(now <= self.waiting[key])
         for row in result['pending']:
-            require(not final and 0 <= now - row['at'] <= REFUSAL_SECONDS)
-            self.waiting.setdefault(row['call_id'], row['at'] + REFUSAL_SECONDS)
-        states = {(r['call_id'], 'refused') for r in result['recoveries']} | {
-                  (r['call_id'], 'pending') for r in result['pending']}
-        if rows and (final or states - self.checked):
+            # Completed proof uses native timestamps in assess(). While proof
+            # is missing, exclude only time spent in our own verification.
+            at = min(row['at'], self.waiting.get(row['call_id'], row['at']))
+            self.waiting[row['call_id']] = at
+            paused = sum(max(0, min(now, end) - max(at, start))
+                         for start, end in self.check_intervals)
+            require(not final and now >= row['at'] and now - at - paused <= REFUSAL_SECONDS)
+        identities = {r['call_id'] for r in rows}
+        if rows and (final or identities - self.checked):
             require(self.configuration_check is not None)
+            started = time.time()
             self.configuration_check()
-            self.checked.update(states)
+            self.check_intervals.append((started, time.time()))
+            self.checked.update(identities)
         for row in result['recoveries']:
             self.waiting.pop(row['call_id'], None)
         return not result['pending']
