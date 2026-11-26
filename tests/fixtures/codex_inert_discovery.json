@@ -1,4 +1,6 @@
 {
+  "call_timestamp": "2026-11-26T20:06:03.173Z",
+  "output_timestamp": "2026-11-26T20:06:03.188Z",
   "call": {
     "type": "custom_tool_call",
     "id": "fixture_custom_tool_call",

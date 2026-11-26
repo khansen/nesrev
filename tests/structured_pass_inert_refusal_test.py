@@ -1,5 +1,6 @@
 """Disabled native calls recover only with correlated, timely refusal evidence."""
 import copy
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -19,11 +20,22 @@ DECLARATION = fixtures.DECLARATION
 OBSERVED = json.loads((Path(__file__).parent/'fixtures/codex_inert_discovery.json').read_text())
 
 
+def timestamp(at):
+    return datetime.fromtimestamp(at, timezone.utc).isoformat()
+
+
+def event(item):
+    payload=copy.deepcopy(item)
+    at=payload.pop('_rollout_timestamp',None)
+    return {'type':'response_item','timestamp':at,'payload':payload}
+
+
 def pair(tool='exec', ident='disabled', at=100, turn='turn'):
     call = copy.deepcopy(OBSERVED['call']); output = copy.deepcopy(OBSERVED['output'])
     for item, when in ((call, at), (output, at+.32)):
         item['call_id'] = ident
         item['internal_chat_message_metadata_passthrough'] = {'turn_id':turn,'create_time':when}
+        item['_rollout_timestamp'] = timestamp(when)
     call['name'] = tool
     if tool != 'exec':
         call['type']='function_call'; call.pop('input'); call['arguments']='{}'
@@ -46,9 +58,72 @@ def assess(rows, hooks=()):
     return inert.assess(rows, client.session_calls(rows, require_declaration=True), hooks, 'thread')
 
 
+class CompletionTimingTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
+        self.home=Path(self.tmp.name);(self.home/'sessions').mkdir()
+        self.path=self.home/'sessions/rollout-timing.jsonl'
+
+    def load(self,parts):
+        rows=[{'type':'session_meta','payload':{'id':'thread'}},*(event(i) for i in items(*parts))]
+        self.path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+        return client.session_items(self.home,'thread',pending=True)[1]
+
+    def long_call(self,tool):
+        call,output=pair(tool)
+        # A retained 912-character call streamed for 6.48 s; round up to 6.5 s.
+        call['internal_chat_message_metadata_passthrough']['create_time']=93.5
+        if tool=='exec':call['input']='#'+'x'*911
+        output['internal_chat_message_metadata_passthrough']['create_time']=100.015
+        output['_rollout_timestamp']=timestamp(100.015)
+        return call,output
+
+    def test_long_stream_recovers_together_and_call_first_for_all_disabled_tools(self):
+        for tool in ('exec','wait',*sorted(inert.INPUT_TOOLS)):
+            for call_first in (False,True):
+                with self.subTest(tool=tool,call_first=call_first):
+                    call,output=self.long_call(tool);guard=inert.Guard(Mock())
+                    if call_first:
+                        pending=assess(self.load([call]))
+                        self.assertFalse(guard.check(pending,now=100.001))
+                        self.assertEqual(pending['pending'][0]['at'],100)
+                    hooks=[hook(tool,at=100.01)] if tool in inert.INPUT_TOOLS else []
+                    proof=assess(self.load([call,output]),hooks)
+                    self.assertTrue(guard.check(proof,final=True,now=100.02))
+                    self.assertEqual(proof['recoveries'][0]['started'],100)
+                    self.assertAlmostEqual(proof['recoveries'][0]['refused']-100,.015)
+
+    def test_late_output_hook_or_missing_proof_still_refuses(self):
+        for tool in ('exec','wait',*sorted(inert.INPUT_TOOLS)):
+            call,output=self.long_call(tool)
+            hooks=[hook(tool,at=100.01)] if tool in inert.INPUT_TOOLS else []
+            for at in (99.999,105.001):
+                output['_rollout_timestamp']=timestamp(at)
+                with self.subTest(tool=tool,output_at=at),self.assertRaises(ValueError):
+                    assess(self.load([call,output]),hooks)
+            with self.subTest(tool=tool,pending=True),self.assertRaises(ValueError):
+                inert.Guard(Mock()).check(assess(self.load([call])),now=105.001)
+            if tool in inert.INPUT_TOOLS:
+                for at in (99.999,105.001):
+                    with self.subTest(tool=tool,hook_at=at),self.assertRaises(ValueError):
+                        assess(self.load([call]),[hook(tool,at=at)])
+
+    def test_missing_malformed_or_payload_supplied_line_time_cannot_recover(self):
+        call,output=pair()
+        for value in (None,False,100,'bad','1970-01-01T00:01:40','1970-01-01T00:00:00+00:00'):
+            with self.subTest(value=value),self.assertRaises(ValueError):
+                assess(self.load([{**call,'_rollout_timestamp':value},output]))
+        self.load([call,output])
+        rows=[json.loads(line) for line in self.path.read_text().splitlines()]
+        rows[2]['payload']['_rollout_timestamp']=timestamp(100)
+        self.path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+        with self.assertRaises(ValueError):client.session_items(self.home,'thread')
+
+
 class RefusalTests(unittest.TestCase):
     def test_observed_discovery_and_all_offered_routes(self):
-        rows=items(OBSERVED['call'],OBSERVED['output'])
+        rows=items({**OBSERVED['call'],'_rollout_timestamp':OBSERVED['call_timestamp']},
+                   {**OBSERVED['output'],'_rollout_timestamp':OBSERVED['output_timestamp']})
         result=assess(rows)
         self.assertEqual(result['pending'],[])
         self.assertEqual(result['recoveries'][0]['error_class'],'correctable')
@@ -65,7 +140,7 @@ class RefusalTests(unittest.TestCase):
         for changes in ({'output':'result'}, {'output':inert.HOST_REFUSAL+'\n'},
                         {'output':{'text':inert.HOST_REFUSAL}}, {'type':'function_call_output'},
                         {'internal_chat_message_metadata_passthrough':{'turn_id':'other','create_time':100.3}},
-                        {'internal_chat_message_metadata_passthrough':{'turn_id':'turn','create_time':105.01}}):
+                        {'_rollout_timestamp':timestamp(105.01)}):
             with self.subTest(changes=changes),self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
                 assess(items(call,{**output,**changes}))
         for changes in ({'name':'unknown'},{'type':'function_call'},{'namespace':'other'}):
@@ -112,7 +187,7 @@ class RefusalTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
                 guard.check(assess(items(call)))
             self.assertEqual(checker.call_count,1)
-        output['internal_chat_message_metadata_passthrough']['create_time']=105.01
+        output['_rollout_timestamp']=timestamp(105.01)
         with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
             assess(items(call,output))
 
@@ -188,7 +263,7 @@ class RefusalTests(unittest.TestCase):
     def test_pending_timestamp_change_cannot_extend_observation_deadline(self):
         call,_=pair();guard=inert.Guard(Mock())
         self.assertFalse(guard.check(assess(items(call)),now=100.1))
-        call['internal_chat_message_metadata_passthrough']['create_time']=104
+        call['_rollout_timestamp']=timestamp(104)
         with self.assertRaisesRegex(ValueError,'CODEX_FORBIDDEN_SESSION_CALL'):
             guard.check(assess(items(call)),now=105.1)
 
@@ -220,7 +295,7 @@ class NativeFormatStubTests(fixtures.ProfileFixture, unittest.TestCase):
     def hook_fixture(self):
         folder=self.profile/'auth-config/sessions';folder.mkdir()
         (folder/'rollout-stub.jsonl').write_text(json.dumps({'type':'session_meta','payload':{'id':'thread'}})+'\n'+
-            ''.join(json.dumps({'type':'response_item','payload':v})+'\n' for v in items(*pair())))
+            ''.join(json.dumps(event(v))+'\n' for v in items(*pair())))
         client.save(self.profile/'state.json',{'thread_id':'thread','runs':[{'status':'running','prior_call_ids':[]}]})
         return json.loads((self.profile/'policy.json').read_text()), {
             'hook_event_name':'PreToolUse','tool_name':client.TOOL,'session_id':'thread'}
@@ -254,9 +329,12 @@ class NativeFormatStubTests(fixtures.ProfileFixture, unittest.TestCase):
         fixture=copy.deepcopy(OBSERVED)
         if scenario=='user':
             call,output=pair('request_user_input')
+            call.pop('_rollout_timestamp');output.pop('_rollout_timestamp')
             fixture={'call':call,'output':output}
+        if scenario=='long':fixture['call']['input']='#'+'x'*911
         program='''#!INTERPRETER
 import json,os,sys,time
+from datetime import datetime,timezone
 from pathlib import Path
 if sys.argv[-2:]==['login','status']:
  print('Logged in using ChatGPT');sys.exit(0)
@@ -264,7 +342,7 @@ sys.stdin.read()
 home=Path(os.environ['CODEX_HOME']);folder=home/'sessions';folder.mkdir(exist_ok=True)
 p=folder/'rollout-stub.jsonl'
 def record(payload):
- with p.open('a') as f:f.write(json.dumps({'type':'response_item','payload':payload})+'\\n')
+ with p.open('a') as f:f.write(json.dumps({'timestamp':datetime.now(timezone.utc).isoformat(),'type':'response_item','payload':payload})+'\\n')
 def emit(v):print(json.dumps(v),flush=True)
 if not p.exists():
  p.write_text(json.dumps({'type':'session_meta','payload':{'id':'thread'}})+'\\n')
@@ -274,7 +352,7 @@ turn='turn-'+str(time.time());fixture=FIXTURE_VALUE
 for i in range(COUNT):
  call=dict(fixture['call']);output=dict(fixture['output']);ident=turn+'-'+str(i)
  for item in (call,output):item['call_id']=ident
- call['internal_chat_message_metadata_passthrough']={'turn_id':turn,'create_time':time.time()}
+ call['internal_chat_message_metadata_passthrough']={'turn_id':turn,'create_time':time.time()-STREAM_SECONDS}
  record(call);time.sleep(DELAY)
  if call['name']=='request_user_input':
   with (home.parent/'hooks.jsonl').open('a') as f:
@@ -297,6 +375,7 @@ emit({'type':'item.completed','item':{'type':'mcp_tool_call','server':'facts','t
 emit({'type':'turn.completed','usage':{'input_tokens':1,'cached_input_tokens':0,'output_tokens':1}})
 '''
         count,delay,output={'normal':(1,.35,inert.HOST_REFUSAL),'wrong':(1,.01,'executed'),
+                            'long':(1,.35,inert.HOST_REFUSAL),
                             'cap':(3,.01,inert.HOST_REFUSAL),'timeout':(1,5.2,inert.HOST_REFUSAL),
                             'user':(1,.35,fixture['output']['output']),
                             'two':(2,.02,inert.HOST_REFUSAL)}[scenario]
@@ -304,6 +383,7 @@ emit({'type':'turn.completed','usage':{'input_tokens':1,'cached_input_tokens':0,
                           'FIXTURE_VALUE':repr(fixture),'COUNT':str(count),'DELAY':str(delay),'OUTPUT_VALUE':repr(output)}.items():
             program=program.replace(key,value)
         program=program.replace('HOOK_SCRIPT',repr(client.__file__))
+        program=program.replace('STREAM_SECONDS','6.5' if scenario=='long' else '0')
         self.client.write_text(program);self.client.chmod(0o700)
         self.config['client_sha256']=client.sha(self.client);client.save(self.profile/'launch.json',self.config)
         client.save(self.profile/'authorization.json',{'authorized':True,'owner_message':'offline stub only',
@@ -323,6 +403,13 @@ emit({'type':'turn.completed','usage':{'input_tokens':1,'cached_input_tokens':0,
         result=client.investigation_audit(self.profile/'auth-config','thread',profile_root=self.profile)
         self.assertEqual(len(result['calls']),1)
         self.assertIn(inert.PROMPT,(self.profile/'prompt.md').read_text())
+
+    def test_long_streamed_call_recovers_through_runner_hook_and_audit(self):
+        self.fake('long');row=self.run_stub()
+        self.assertEqual(row['status'],'finished')
+        audit=json.loads((self.profile/'runs'/row['id']/'session-audit.json').read_text())
+        self.assertEqual(len(audit['inert_refusals']['recoveries']),1)
+        client.enforce_session(audit,configuration_check=lambda:client.verify(self.profile))
 
     def test_prepared_policy_lists_every_offered_tool_and_is_pinned(self):
         path=self.profile/'offered-tool-policy.json';policy=json.loads(path.read_text())
@@ -346,7 +433,7 @@ emit({'type':'turn.completed','usage':{'input_tokens':1,'cached_input_tokens':0,
         folder=self.profile/'auth-config/sessions';folder.mkdir()
         rows=items(*(v for i in range(3) for v in pair(ident=str(i),turn='turn-'+str(i))))
         (folder/'rollout-stub.jsonl').write_text(json.dumps({'type':'session_meta','payload':{'id':'thread'}})+'\n'+
-            ''.join(json.dumps({'type':'response_item','payload':v})+'\n' for v in rows))
+            ''.join(json.dumps(event(v))+'\n' for v in rows))
         state={'thread_id':'thread','runs':[{'status':'running','prior_call_ids':[]}]}
         client.save(self.profile/'state.json',state)
         policy=json.loads((self.profile/'policy.json').read_text())

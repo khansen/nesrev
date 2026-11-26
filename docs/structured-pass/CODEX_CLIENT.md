@@ -174,7 +174,11 @@ boundary. It only accepts a narrowly verified refusal after the boundary acted.
 
 Only two disabled-tool attempts per invocation may recover. The call must
 resolve uniquely against the pinned declaration, and configuration pins must
-still verify. Native call/refusal timestamps must be within five seconds.
+still verify. The native rollout line timestamps of the completed call and
+refusal must be within five seconds; internal `create_time` marks streaming
+start and does not start this window. Hook-deny times and pending observations
+also use the completed call's line timestamp. Missing or malformed line
+timestamps cannot provide refusal proof.
 Only missing proof uses a wall-clock observation deadline, excluding time
 spent in the guard's own configuration check. Completed proof is judged by
 its native timestamps even if observed after a slow check;

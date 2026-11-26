@@ -197,7 +197,12 @@ def session_items(home, thread_id=None, pending=False):
     for event in events:
         if event.get('type') == 'response_item':
             require(event['payload'].get('type') != '_compaction_checkpoint', 'CODEX_COMPACTION_SHAPE')
-            items.append(event['payload'])
+            require('_rollout_timestamp' not in event['payload'], 'CODEX_SESSION_INVALID')
+            item = event['payload']
+            if item.get('type') in ('function_call', 'custom_tool_call',
+                                    'function_call_output', 'custom_tool_call_output'):
+                item = {**item, '_rollout_timestamp': event.get('timestamp')}
+            items.append(item)
         elif event.get('type') == 'compacted':
             checkpoint_history(event.get('payload'))
             # Append a checkpoint: never replace the audit's earlier calls.

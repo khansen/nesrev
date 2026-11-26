@@ -1,4 +1,5 @@
 """Correlate disabled-tool refusals; this never authorizes tool execution."""
+from datetime import datetime
 import hashlib
 import json
 import math
@@ -32,9 +33,17 @@ def require(ok):
 
 def stamp(item):
     value = item.get('internal_chat_message_metadata_passthrough', {})
-    turn, at = value.get('turn_id'), value.get('create_time')
-    require(isinstance(turn, str) and bool(turn) and type(at) in (int, float)
-            and math.isfinite(at) and at > 0)
+    turn = value.get('turn_id')
+    require(isinstance(turn, str) and bool(turn))
+    # create_time starts with streamed arguments; the outer line records the
+    # completed item. Only session_items supplies this field, never the payload.
+    try:
+        written = datetime.fromisoformat(item['_rollout_timestamp'])
+        require(written.tzinfo is not None)
+        at = written.timestamp()
+    except (KeyError, TypeError, ValueError, OverflowError):
+        raise ValueError('CODEX_FORBIDDEN_SESSION_CALL') from None
+    require(math.isfinite(at) and at > 0)
     return turn, at
 
 
