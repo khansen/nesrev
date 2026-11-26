@@ -19,6 +19,7 @@ import time
 import uuid
 import structured_client_processes as process_tree
 import structured_client_workspace as workspace_check
+import structured_codex_refusals as inert
 
 
 TOOL = 'mcp__facts__operation'
@@ -260,7 +261,7 @@ def resolve_call(item, declaration):
 def session_calls(items, require_declaration=False, expected=None):
     calls = []
     declaration = None
-    for item in items:
+    for position, item in enumerate(items):
         kind = item.get('type', '')
         if kind == 'additional_tools':
             declaration = item.get('tools')
@@ -269,7 +270,23 @@ def session_calls(items, require_declaration=False, expected=None):
             require(declaration is not None, 'CODEX_TOOL_LIST_MISSING')
             history = checkpoint_history(item['payload'])
             retained = session_calls([v for v in history if v['type'] != 'compaction'], require_declaration=True, expected=expected)
-            require(all(v['allowed'] for v in retained), 'CODEX_FORBIDDEN_SESSION_CALL')
+            for call in retained:
+                if not call['allowed']:
+                    original = [v for v in items[:position]
+                                if v.get('type') in ('function_call', 'custom_tool_call')
+                                and v.get('call_id') == call['call_id']]
+                    copies = [v for v in history if v.get('type') in ('function_call', 'custom_tool_call')
+                              and v.get('call_id') == call['call_id']]
+                    keys = ('type', 'name', 'namespace', 'call_id', 'input', 'arguments')
+                    require(len(original) == len(copies) == 1 and
+                            all(original[0].get(k) == copies[0].get(k) for k in keys),
+                            'CODEX_FORBIDDEN_SESSION_CALL')
+                    for output in history:
+                        if output.get('type') in ('function_call_output', 'custom_tool_call_output') and output.get('call_id') == call['call_id']:
+                            before = [v for v in items[:position] if v.get('type') == output['type']
+                                      and v.get('call_id') == call['call_id']]
+                            require(len(before) == 1 and before[0].get('output') == output.get('output'),
+                                    'CODEX_FORBIDDEN_SESSION_CALL')
         elif kind in ('function_call', 'custom_tool_call'):
             require(declaration is not None, 'CODEX_TOOL_LIST_MISSING')
             calls.append(resolve_call(item, declaration))
@@ -280,25 +297,43 @@ def session_calls(items, require_declaration=False, expected=None):
     return calls
 
 
-def audit_session(home, thread_id=None, offered_path=None, expected=None):
+def audit_session(home, thread_id=None, offered_path=None, expected=None, hook_path=None):
     identifier, items = session_items(home, thread_id)
     tools = session_tool_records(home, identifier)
     if offered_path is not None:
         # The private session can precede thread.started on public stdout.
         # Preserve its offered set before a resolver/declaration refusal.
         save(offered_path, tools)
-    return {'thread_id': identifier, 'tools': tools,
-            'calls': session_calls(items, require_declaration=True, expected=expected)}
+    calls = session_calls(items, require_declaration=True, expected=expected)
+    audit = {'thread_id': identifier, 'tools': tools, 'calls': calls}
+    hooks = hook_rows(hook_path)
+    if any(not c['allowed'] for c in calls) or any(r.get('decision') == 'deny' for r in hooks):
+        try:
+            audit['inert_refusals'] = inert.assess(items, calls, hooks, identifier)
+        except (ValueError, KeyError, TypeError):
+            # Preserve the resolved forbidden call even when its proof fails.
+            audit['inert_refusals'] = None
+    return audit
 
 
-def delivery_window(items, *, expected=None, retain_pre_compaction=False):
+def hook_rows(path):
+    if path is None or not Path(path).exists():
+        return []
+    return [json.loads(line) for line in Path(path).read_bytes().splitlines() if line]
+
+
+def delivery_window(items, *, expected=None, retain_pre_compaction=False, hooks=(),
+                    thread=None, configuration_check=None):
     """Actual outputs after the last compaction, excluding replacement history.
 
     The normal audit still inspects the entire history for forbidden calls.
     Retaining a call in a compaction summary does not deliver its page again.
     """
-    require(all(call['allowed'] for call in session_calls(items, require_declaration=True, expected=expected)),
-            'CODEX_FORBIDDEN_SESSION_CALL')
+    resolved = session_calls(items, require_declaration=True, expected=expected)
+    if any(not call['allowed'] for call in resolved) or any(r.get('decision') == 'deny' for r in hooks):
+        result = inert.assess(items, resolved, hooks, thread)
+        inert.Guard(configuration_check, previous=[c['call_id'] for c in resolved]).check(result, final=True)
+    refused = {c.get('call_id') for c in resolved if not c['allowed']}
     calls = {}; completed = set(); deliveries = []; last_compaction = -1
     for position, item in enumerate(items):
         kind = item.get('type')
@@ -308,11 +343,13 @@ def delivery_window(items, *, expected=None, retain_pre_compaction=False):
             if not retain_pre_compaction: deliveries = []
         elif kind == 'function_call':
             call_id = item.get('call_id')
+            if call_id in refused: continue
             require(isinstance(call_id, str) and call_id and call_id not in calls,
                     'CODEX_SESSION_CALL_INVALID')
             calls[call_id] = item
         elif kind == 'function_call_output':
             call_id = item.get('call_id')
+            if call_id in refused: continue
             require(call_id in calls and call_id not in completed and 'output' in item,
                     'CODEX_SESSION_CALL_INVALID')
             completed.add(call_id)
@@ -321,9 +358,11 @@ def delivery_window(items, *, expected=None, retain_pre_compaction=False):
     return {'last_compaction': last_compaction, 'deliveries': deliveries}
 
 
-def investigation_audit(home, thread_id, expected=None):
+def investigation_audit(home, thread_id, expected=None, profile_root=None):
     identifier, items = session_items(home, thread_id)
-    result = delivery_window(items, expected=expected, retain_pre_compaction=True)
+    result = delivery_window(items, expected=expected, retain_pre_compaction=True,
+        hooks=hook_rows(Path(profile_root)/'hooks.jsonl') if profile_root else (), thread=identifier,
+        configuration_check=(lambda: verify(profile_root)) if profile_root else None)
     return {'session_id':identifier,'last_compaction':result['last_compaction'],'calls':result['deliveries']}
 
 
@@ -332,26 +371,38 @@ def session_delivery_window(home, thread_id):
     return {'session_id': identifier, **delivery_window(items)}
 
 
-def poll_session(home, thread_id=None, required=False, expected=None):
+def poll_session(home, thread_id=None, required=False, expected=None, guard=None, hooks=()):
     identifier, items = session_items(home, thread_id, pending=True)
     require(not required or identifier is not None, 'CODEX_SESSION_MISSING_OR_AMBIGUOUS')
-    require(all(c['allowed'] for c in session_calls(items, require_declaration=required, expected=expected)),
-            'CODEX_FORBIDDEN_SESSION_CALL')
+    calls = session_calls(items, require_declaration=required, expected=expected)
+    if guard is None:
+        require(all(c['allowed'] for c in calls), 'CODEX_FORBIDDEN_SESSION_CALL')
+        return True
+    return guard.check(inert.assess(items, calls, hooks, identifier))
 
 
-def enforce_session(audit, expected=None):
-    require(all(c['allowed'] for c in audit['calls']), 'CODEX_FORBIDDEN_SESSION_CALL')
+def enforce_session(audit, expected=None, configuration_check=None, guard=None):
     require(all(len(r['names']) == len(OFFERED_TOOLS) and set(r['names']) == OFFERED_TOOLS
                 for r in audit['tools']), 'CODEX_OFFERED_TOOLS_CHANGED')
     require(all(r['declaration_sha256'] == (expected or DECLARATION_SHA256) for r in audit['tools']),
             'CODEX_TOOL_DECLARATION_CHANGED')
+    forbidden = {c['call_id'] for c in audit['calls'] if not c['allowed']}
+    if forbidden or 'inert_refusals' in audit:
+        result = audit.get('inert_refusals')
+        require(isinstance(result, dict) and not result['pending'] and
+                {r['call_id'] for r in result['recoveries']} == forbidden,
+                'CODEX_FORBIDDEN_SESSION_CALL')
+        (guard or inert.Guard(configuration_check,
+                             previous=audit.get('invocation_prior_call_ids', ()))).check(result, final=True)
 
 
 class HookMonitor:
     """Poll append-only hook evidence even when the native stdout is silent."""
-    def __init__(self, path):
+    def __init__(self, path, recover_inert=False):
         self.path = Path(path)
         self.seen = b''
+        self.rows = []
+        self.recover_inert = recover_inert
 
     def poll(self, final=False):
         data = self.path.read_bytes() if self.path.exists() else b''
@@ -363,8 +414,11 @@ class HookMonitor:
         for line in complete.splitlines():
             row = json.loads(line)
             require(isinstance(row, dict) and row.get('decision') in ('allow', 'deny'), 'CODEX_HOOK_LOG_INVALID')
-            require(row['decision'] != 'deny', 'CODEX_HOOK_DENIED')
-            require(row.get('tool') == TOOL, 'CODEX_HOOK_UNEXPECTED_ALLOW')
+            if row['decision'] == 'deny':
+                require(self.recover_inert and inert.hook_shape(row), 'CODEX_HOOK_DENIED')
+            else:
+                require(row.get('tool') == TOOL, 'CODEX_HOOK_UNEXPECTED_ALLOW')
+            self.rows.append(row)
         self.seen = data[:len(data)-len(pending)]
         require(not final or not pending, 'CODEX_HOOK_LOG_PARTIAL')
 
@@ -538,6 +592,16 @@ def settings(root, workspace, bridge, session, interpreter, prompt, model, effor
     }
 
 
+def instructions(base, assembly, workspace, service_profile):
+    """The same assembled bytes are used by preparation and capacity checks."""
+    from structured_pass import input_delivery
+    text = base + inert.PROMPT.encode()
+    if assembly is not None:
+        text += input_delivery.prompt(assembly,workspace,facts_images=True,
+                                      images_enabled=service_profile=='corridor').encode()
+    return text
+
+
 def prepare(root, *, session, prompt, model, effort, client, interpreter,
             service_root, heavy_lock, message, media=(), compaction_probe=False,
             auth_home=None, service_profile='corridor', bridge_root=None, pair_root=None):
@@ -581,23 +645,20 @@ def prepare(root, *, session, prompt, model, effort, client, interpreter,
         declared_inputs.image_inventory(assembly)
     images = {}
     prompt_path = root / 'prompt.md'
-    prompt_path.write_bytes(Path(prompt).read_bytes())
-    if assembly is not None:
-        with prompt_path.open('a') as stream:
-            stream.write(input_delivery.prompt(assembly,workspace,facts_images=True,
-                                               images_enabled=service_profile=='corridor'))
+    prompt_path.write_bytes(instructions(Path(prompt).read_bytes(),assembly,workspace,service_profile))
     (root / 'message.txt').write_text(message)
     save(root / 'policy.json', {'tool': TOOL, 'media': images, 'log': str(root / 'hooks.jsonl'),
-                              'session_home': str(home), 'declaration_sha256':expected})
+                              'session_home': str(home), 'profile_root':str(root), 'declaration_sha256':expected})
     configuration = settings(root, workspace, bridge, endpoint, str(Path(interpreter).resolve()),
                              prompt_path, model, effort, images, service_profile)
     require(type(compaction_probe) is bool, 'CODEX_COMPACTION_CONFIGURATION')
     if compaction_probe:
         configuration['model_auto_compact_token_limit'] = 16384
     save(root / 'config.json', configuration)
+    save(root / 'offered-tool-policy.json', inert.offered_policy())
     pins = {str(p): sha(p) for p in (
-        Path(__file__).resolve(), Path(process_tree.__file__).resolve(), Path(workspace_check.__file__).resolve(), bridge, prompt_path,
-        root / 'message.txt', root / 'policy.json', root / 'config.json')}
+        Path(__file__).resolve(), Path(inert.__file__).resolve(), Path(process_tree.__file__).resolve(), Path(workspace_check.__file__).resolve(), bridge, prompt_path,
+        root / 'message.txt', root / 'policy.json', root / 'config.json', root / 'offered-tool-policy.json')}
     pins.update({str(p): sha(p) for p in (service_root / 'scripts/structured_pass').glob('*.py')})
     if assembly is not None:pins[str(root/'inputs/assembly.json')]=sha(root/'inputs/assembly.json')
     if service_profile == 'investigation':
@@ -800,6 +861,10 @@ def run(root, probe_message=None, message_record=None):
         if slot is not None:authority={**authority,'deadline':min(authority['deadline'],slot['deadline'])}
         authenticate(root, config)
         require(time.time() < authority['deadline'], 'CODEX_DEADLINE_EXPIRED')
+        home = auth_home(root, config)
+        previous_calls = (session_calls(session_items(home, state['thread_id'])[1],
+                          expected=config['tool_declaration_sha256']) if state['thread_id'] else [])
+        previous_ids = [c['call_id'] for c in previous_calls]
         identifier = uuid.uuid4().hex
         folder = root / 'runs' / identifier
         folder.mkdir(parents=True)
@@ -808,6 +873,7 @@ def run(root, probe_message=None, message_record=None):
                'launch_sha256': sha(root / 'launch.json'),
                'heavy_run_id': os.environ.get('NESREV_HEAVY_RUN_ID'),
                'continuation': state['thread_id'] is not None, 'native_turns': [],
+               'prior_call_ids': previous_ids,
                'probe': authority.get('probe'), 'message_sha256': hashlib.sha256(message).hexdigest()}
         if slot is not None:row['session_slot']=slot
         if message_record is not None:
@@ -816,11 +882,11 @@ def run(root, probe_message=None, message_record=None):
         state['runs'].append(row)
         save(root / 'state.json', state)
         events = Events(state['thread_id'])
-        home = auth_home(root,config)
         previous_threads = native_thread_ids(home) if state['thread_id'] is None else set()
         process = None
         error = None
-        monitor = HookMonitor(root / 'hooks.jsonl')
+        monitor = HookMonitor(root / 'hooks.jsonl', recover_inert=True)
+        guard = inert.Guard(lambda: verify(root), previous=previous_ids)
         phase_deadline = phase_expiry(authority, row['started'])
         row['phase_deadline'] = phase_deadline
         try:
@@ -845,7 +911,8 @@ def run(root, probe_message=None, message_record=None):
                         monitor.poll()
                         observed_thread=current_thread(home,events.thread,previous_threads,pending=True)
                         if observed_thread is not None:
-                            poll_session(home, observed_thread, expected=config['tool_declaration_sha256'])
+                            poll_session(home, observed_thread, expected=config['tool_declaration_sha256'],
+                                         guard=guard, hooks=monitor.rows)
                         require(time.time() < authority['deadline'], 'CODEX_DEADLINE_EXPIRED')
                         require(time.time() < phase_deadline, 'CODEX_PHASE_TIMEOUT')
                         for key, _ in selector.select(.1):
@@ -899,10 +966,12 @@ def run(root, probe_message=None, message_record=None):
                 observed_thread=current_thread(home,events.thread,previous_threads)
                 require(observed_thread is not None, 'CODEX_SESSION_MISSING_OR_AMBIGUOUS')
                 audit = audit_session(home, observed_thread,
-                                      offered_path=folder / 'offered-tools.json', expected=config['tool_declaration_sha256'])
+                                      offered_path=folder / 'offered-tools.json', expected=config['tool_declaration_sha256'],
+                                      hook_path=root/'hooks.jsonl')
+                audit['invocation_prior_call_ids'] = sorted(guard.previous)
                 state['thread_id'] = audit['thread_id']
                 save(folder / 'session-audit.json', audit)
-                enforce_session(audit,expected=config['tool_declaration_sha256'])
+                enforce_session(audit,expected=config['tool_declaration_sha256'],guard=guard)
             except Exception as exc:
                 audit_errors.append(str(exc))
             try:
@@ -932,8 +1001,25 @@ def hook_decision(policy, request):
     allowed = request.get('hook_event_name') == 'PreToolUse' and tool == TOOL
     if allowed and policy.get('session_home'):
         try:
-            poll_session(policy['session_home'], request.get('session_id'), required=True,
-                         expected=policy.get('declaration_sha256'))
+            if policy.get('profile_root'):
+                monitor = HookMonitor(policy['log'], recover_inert=True)
+                guard = inert.Guard(lambda: verify(policy['profile_root']))
+                # Use the supervisor's pre-launch boundary, not the calls already
+                # visible now: those include attempts in this invocation.
+                state = json.loads((Path(policy['profile_root'])/'state.json').read_bytes())
+                active = [r for r in state['runs'] if r['status'] == 'running']
+                require(len(active) == 1 and isinstance(active[0].get('prior_call_ids'), list)
+                        and state['thread_id'] in (None, request.get('session_id')),
+                        'CODEX_FORBIDDEN_SESSION_CALL')
+                guard.previous = set(active[0]['prior_call_ids'])
+                while True:
+                    monitor.poll()
+                    if poll_session(policy['session_home'], request.get('session_id'), required=True,
+                            expected=policy.get('declaration_sha256'), guard=guard, hooks=monitor.rows): break
+                    time.sleep(.05)
+            else:
+                poll_session(policy['session_home'], request.get('session_id'), required=True,
+                             expected=policy.get('declaration_sha256'))
         except (ValueError, OSError):
             allowed = False
     if request.get('hook_event_name') == 'PreToolUse' and tool == 'view_image':
