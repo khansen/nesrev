@@ -2,8 +2,9 @@
 
 Status: opt-in implementer adapter, exercised with Codex CLI 0.167.0 on macOS
 arm64, using a subscription login and `gpt-6-astra` at `xhigh`. The accepted
-contract allows four extra tools to be visible, but any attempted use halts the
-phase. It is a facts-only callable contract, not facts-only tool exposure.
+contract allows four disabled tools to be visible. At most two verified inert
+refusals per invocation can recover; unverified outcomes still halt the phase.
+Only the facts tool is permitted to execute.
 Each real corridor still needs owner authorization and admission against its
 reviewed configuration. Offline tests alone do not admit a client.
 
@@ -57,6 +58,11 @@ found that the pinned client places it behind forbidden code-mode execution.
 Declared reference pages use the [fixed-ID facts image route](FACTS_IMAGE_ROUTE_DESIGN.md)
 with no native image grant. PDF rendering belongs to operator preparation.
 The model receives the pinned prompt through `model_instructions_file`.
+Preparation names `mcp__facts__operation` as the only working tool and names
+the four disabled tools. It also writes a pinned `offered-tool-policy.json`.
+Every live packet must include that complete offered-tool table and list all
+remaining terminal cases as live risks. Review the table against the actual
+pinned native declaration, not just the facts operation's argument contract.
 
 With [declared inputs](DECLARED_INPUTS.md), `--message-file` supplies the current
 authorized pass scope. Preparation assembles the manifest's PNGs and labeled
@@ -156,13 +162,51 @@ private; they are not review artifacts. Incremental-tool defaults remain on so
 the native session retains these records.
 
 Correlate every facts call with a hook allow row. The read loop polls both the
-hook log and matching private session even when stdout is silent. A deny row
-or any non-facts call stops the phase during the turn. A final audit remains
-mandatory. Before permitting facts, the hook also checks the private session
-for earlier forbidden calls, preventing a fast follow-on facts call from
-beating the polling interval. Incomplete trailing records wait for a newline;
-the final audit still requires complete records. Missing or ambiguous session
-evidence refuses a facts call.
+hook log and matching private session even when stdout is silent. The guard
+does not prevent execution: the disabled host and pre-tool hook provide that
+boundary. It only accepts a narrowly verified refusal after the boundary acted.
+
+| Offered tool | Required evidence to recover |
+| --- | --- |
+| `mcp__facts__operation` | Normal hook allow and the service's error-class contract. |
+| `functions.exec`, `functions.wait` | Matching native output exactly `code-mode host is disabled`. |
+| `functions.request_user_input`, `functions.request_user_input_async` | Matching hook deny by tool, thread, call ID and argument hash. Any native output must be the exact pinned client's blocked-tool message. |
+
+Only two disabled-tool attempts per invocation may recover. The call must
+resolve uniquely against the pinned declaration, and configuration pins must
+still verify. The native rollout line timestamps of the completed call and
+refusal must be within five seconds; internal `create_time` marks streaming
+start and does not start this window. Hook-deny times and pending observations
+also use the completed call's line timestamp. Missing or malformed line
+timestamps cannot provide refusal proof.
+Only missing proof uses a wall-clock observation deadline, excluding time
+spent in the guard's own configuration check. Completed proof is judged by
+its native timestamps even if observed after a slow check;
+an unresolved pair cannot pass the final audit. Any other output, unknown
+tool, wrong identity, changed pin, overdue evidence or third attempt stops.
+The allowance resets on a new invocation, not on compaction. A resumed thread
+retains earlier evidence; compaction cannot introduce or erase a violation.
+
+The supervisor runs full profile verification once per newly observed refusal
+and again at the final audit. The facts hook checks the small configuration,
+policy, prompt, opening-message and declaration pins instead of revalidating
+the input corpus or hashing the native executable on each facts call.
+It checks earlier calls before allowing a follow-on facts call and waits for
+pending refusal evidence within the same deadline. Incomplete
+trailing records wait for a newline; the final audit requires complete records.
+Missing or ambiguous session evidence refuses a facts call. Refusal records
+carry `error_class: correctable` in the audit; they never become facts delivery
+receipts or investigation coverage. External final-audit consumers must pass
+the profile verification callback to `enforce_session`; a recovery without
+configuration verification is refused.
+
+Offline tests replay the retained discovery call and use subprocess stubs in
+the native event format to exercise continuation, delayed output, hook denial,
+resume, cap and terminal cases. A real five-second configuration callback tests
+the call-before-output race; hook latency is also measured on prepared profile
+data. This changes recovery policy, not the offered
+declaration or either native pin. It establishes no new real-model completion
+or native-client admission, and does not rehabilitate an earlier stopped run.
 
 Authenticated compaction passed with the pinned client: three remote-v2
 checkpoints, successful facts calls after each, and a refused `exec` on the

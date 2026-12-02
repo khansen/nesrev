@@ -1,0 +1,26 @@
+{
+  "call_timestamp": "2026-11-26T20:06:03.173Z",
+  "output_timestamp": "2026-11-26T20:06:03.188Z",
+  "call": {
+    "type": "custom_tool_call",
+    "id": "fixture_custom_tool_call",
+    "status": "completed",
+    "call_id": "call_disabled_discovery",
+    "name": "exec",
+    "input": "text(ALL_TOOLS.filter(x=> /facts.*operation$/.test(x.name)));\n",
+    "internal_chat_message_metadata_passthrough": {
+      "turn_id": "turn-fixture",
+      "create_time": 1795723562.8710887
+    }
+  },
+  "output": {
+    "type": "custom_tool_call_output",
+    "id": "fixture_custom_tool_call_output",
+    "call_id": "call_disabled_discovery",
+    "output": "code-mode host is disabled",
+    "internal_chat_message_metadata_passthrough": {
+      "turn_id": "turn-fixture",
+      "create_time": 1795723563.188006
+    }
+  }
+}

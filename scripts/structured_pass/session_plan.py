@@ -72,7 +72,7 @@ def finished_audit(profile):
             state['thread_id'], 'PAIR_RECOVERY_REQUIRED')
     codex.require_quiescent_runs(state,config)
     return codex.investigation_audit(codex.auth_home(profile,config),state['thread_id'],
-                                     expected=config['tool_declaration_sha256'])
+                                     expected=config['tool_declaration_sha256'],profile_root=profile)
 
 
 def audits(config, identifiers):
