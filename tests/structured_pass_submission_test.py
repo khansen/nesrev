@@ -50,6 +50,24 @@ class SubmissionTests(unittest.TestCase):
             self.assert_correctable(result,'ticket')
         self.assertEqual(self.c.status('reviewer')['handoff'],before)
 
+    def test_scorecard_unknown_and_wrapper_fields_are_correctable(self):
+        for cid in (None,self.cid):
+            for key in ('summary','verify','docs_check','rework_items'):
+                with self.subTest(candidate=cid,field=key):
+                    ops=fixture.closeout_ops(self.c,self.g)
+                    ops[0]['fields'][key]='Synthetic submitted value'
+                    args={'generation':self.g,'operations':ops}
+                    if cid is not None:args['cid']=cid
+                    before=self.c.editor.state_path.read_bytes()
+                    result=self.call('editor','preview',args)
+                    self.assert_correctable(result,'fields')
+                    self.assertEqual(result['details']['expected']['allowed'],['focus','notes'])
+                    self.assertNotIn('Synthetic submitted value',json.dumps(result))
+                    self.assertEqual(self.c.editor.state_path.read_bytes(),before)
+        corrected=self.call('editor','preview',{'generation':self.g,
+            'operations':fixture.closeout_ops(self.c,self.g)})
+        self.assertIn('preview_digest',corrected)
+
     def test_preview_and_amendment_content_fail_before_state_changes(self):
         m=self.c.editor.model(self.g)
         n=next(iter(m.instructions));record=m.statement(n)

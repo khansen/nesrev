@@ -93,7 +93,8 @@ class Scorecard:
 
     def update(self, pid, fields):
         require(isinstance(fields,dict) and fields)
-        require(set(fields)<=AUTHORED,'WRAPPER_OWNED_FIELD')
+        contract.value(set(fields)<=AUTHORED,'operations[].fields',
+                       REFERENCE_TYPES['scorecard_fields']['fields'],'WRAPPER_OWNED_FIELD')
         fields = {key:cell(value) for key,value in fields.items()}
         before = self.rows.get(pid)
         if before is None:

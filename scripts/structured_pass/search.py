@@ -81,8 +81,8 @@ def require(ok, code='SEARCH_SCHEMA'):
         raise ValueError(code)
 
 
-def keys(value, required=(), optional=()):
-    contract.check(value,(required,optional),code='SEARCH_SCHEMA',path='query')
+def keys(value, required=(), optional=(), *, path='query'):
+    contract.check(value,(required,optional),code='SEARCH_SCHEMA',path=path)
 
 
 def packed(value):
@@ -104,13 +104,13 @@ def integer(value):
 
 
 def context(value):
-    keys(value, *CONTEXT_SCHEMA)
+    keys(value, *CONTEXT_SCHEMA, path='query.context')
     require(all(type(n) is int and 0 <= n <= 10 for n in value.values()))
     return value.get('before', 0), value.get('after', 0)
 
 
 def predicate(value):
-    keys(value, *PREDICATE_SCHEMA)
+    keys(value, *PREDICATE_SCHEMA, path='query.alternatives[][]')
     require(bool(value))
     for key, allowed in (('mnemonics', MNEMONICS), ('modes', MODES), ('shapes', SHAPES)):
         if key in value:

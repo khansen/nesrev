@@ -320,9 +320,9 @@ def plan(model, operations):
                       for n in nodes for o in data[n]['operands']]
             field_value([i for g in groups for i in g]==[model.ids[n] for n in operands],'groups',code='SOURCE_EDIT_IDENTITY')
             formats=op.get('formats',{})
-            require(isinstance(formats,dict) and set(formats)<={model.ids[n] for n in operands}
+            contract.value(isinstance(formats,dict) and set(formats)<={model.ids[n] for n in operands}
                     and all(isinstance(f,str) and f in FORMATS for f in formats.values()),
-                    'SOURCE_EDIT_SCHEMA')
+                    'operations[].formats',REFERENCE_TYPES['source_edit_fields']['formats'],'SOURCE_EDIT_SCHEMA')
             locs=[model.locations[n] for n in nodes]
             contract.value(len({l['segment_id'] for l in locs})==1 and all(a['output_offset']+a['length']==b['output_offset']
                     for a,b in zip(locs,locs[1:])),'operations[].record_ids',

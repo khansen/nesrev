@@ -776,9 +776,9 @@
       "rule_source": "input(operation-reference): Preserve surviving entries in their original order, and preserve an entry's rationale when renaming it."
     },
     "WRAPPER_OWNED_FIELD": {
-      "category": "boundary",
-      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
-      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+      "category": "integrity",
+      "reason": "run_closeout checks a service-prepared draft: wrapper-owned cells must still be pending (or not measured). A changed stored draft is an integrity failure; submitted scorecard field keys are checked separately and are correctable.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
     },
     "WRAPPER_OWNED_ROW": {
       "category": "boundary",
@@ -1577,12 +1577,6 @@
       "module": "learning",
       "function": "output_path",
       "code": "LEARNING_SOURCE_CHANGED",
-      "count": 1
-    },
-    {
-      "module": "mixed_documents",
-      "function": "Scorecard.update",
-      "code": "WRAPPER_OWNED_FIELD",
       "count": 1
     },
     {
