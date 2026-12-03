@@ -65,6 +65,35 @@ class RestoreTests(unittest.TestCase):
             self.restore()
         self.assertFalse((self.case.root/'resumed').exists())
 
+    def test_original_pin_changes_after_restoration_refuse(self):
+        self.restore()
+        path = self.case.c.root/'session.json'
+        original = path.read_bytes()
+        path.write_bytes(original+b' ')
+        try:
+            with self.assertRaisesRegex(ValueError, 'PAIR_CONFIGURATION_CHANGED'):
+                resume.verify_restoration(self.case.root/'resumed/resume.json')
+        finally:
+            path.write_bytes(original)
+
+    def test_retained_source_survives_purge_but_changed_copy_refuses(self):
+        with tempfile.TemporaryDirectory(prefix='resume-old-native-') as temporary:
+            original = Path(temporary)/'rollout.jsonl'
+            original.write_text('Frozen native evidence\n')
+            self.evidence['pins'][str(original)] = resume.sha(original)
+            self.evidence = resume.retain_source(self.evidence, self.case.root/'kept')
+        record = self.restore()
+        path = self.case.root/'resumed/resume.json'
+        resume.verify_restoration(path)
+        index = resume.read(record['source']['retained_pins']['path'])
+        backing = Path(index['files'][str(original)]['path'])
+        data = backing.read_bytes()
+        backing.write_bytes(data+b' ')
+        with self.assertRaisesRegex(ValueError, 'PAIR_CONFIGURATION_CHANGED'):
+            resume.verify_restoration(path)
+        backing.write_bytes(data)
+        resume.verify_restoration(path)
+
     def test_existing_candidate_is_not_an_editor_resume(self):
         with self.case.c.editor.transaction(write=True):
             self.case.c.editor.state['candidates']['probe'] = {'status': 'proposed'}
@@ -191,6 +220,28 @@ class EffectiveBudgetTests(unittest.TestCase):
             resume.read(self.profiles/'editor/launch.json'),'implementer'))
         with self.assertRaisesRegex(ValueError,'PAIR_INPUTS_CHANGED'):
             resume.budget_from_decision(editor['startup'],resume.read(policy),'implementer')
+
+    def test_fresh_reviewer_workspace_is_persistent_and_keeps_media(self):
+        from structured_pass import subscription_client as claude
+        import structured_retention as retention
+        with tempfile.TemporaryDirectory(dir=Path.home(),prefix='nesrev-resume-test-') as directory:
+            profile=Path(directory)/'reviewer'
+            before=claude.prepare(profile,self.controller.root,self.root/'prompts',model='fixture',
+                effort='high',client=self.root/'client',interpreter=sys.executable,
+                heavy_lock=self.root/'lock',task='Finish the bounded task.')
+            self.addCleanup(shutil.rmtree,Path(before['roles']['reviewer']['workspace']).parent)
+            after=resume.persist_reviewer_workspace(profile)
+            for role,row in after['roles'].items():
+                retention.persistent(row['workspace'])
+                self.assertEqual(sorted(row['media'].values()), sorted(before['roles'][role]['media'].values()))
+                for name,expected in row['media'].items():self.assertEqual(resume.sha(name),expected)
+                self.assertEqual(set(resume.read(Path(row['settings']).with_name('policy.json'))['reads']),set(row['media']))
+                self.assertNotIn(before['roles'][role]['workspace'],Path(row['prompt']).read_text())
+            self.assertFalse(resume.read(profile/'budget.json')['authorized'])
+            used=resume.read(profile/'budget.json');used['runs']=[{'finished':True}]
+            resume.save(profile/'budget.json',used)
+            with self.assertRaisesRegex(ValueError,'PAIR_PROFILES_NOT_FRESH'):
+                resume.persist_reviewer_workspace(profile)
 
 
 class PairResumeTests(unittest.TestCase):

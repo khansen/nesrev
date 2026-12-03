@@ -7,6 +7,7 @@ import copy
 import json
 from pathlib import Path
 import shutil
+import structured_retention as retention
 
 from structured_pass import investigation as inv, service, startup_inputs
 from structured_pass.investigation_workflow import Workflow
@@ -26,6 +27,19 @@ def read(path):
 
 def save(path, value):
     service.write_json(Path(path), value)
+
+
+def source_pins(source):
+    return retention.check_pins(source['pins'], source.get('retained_pins'))
+
+
+def retain_source(evidence, destination, copies=None):
+    """Bind hash-equal historical copies without rewriting any native artifact."""
+    result = copy.deepcopy(evidence)
+    require('retained_pins' not in result, 'RETENTION_ALREADY_PREPARED')
+    result['retained_pins'] = retention.retain(result['pins'], destination, copies)
+    source_pins(result)
+    return result
 
 
 def transition(flow, audits, *, historical=False):
@@ -126,7 +140,7 @@ def restore(destination, evidence):
     """Copy a quiescent pre-edit session without rebinding its evidence IDs."""
     destination = persistent_root(destination)
     require(not destination.exists(), 'PAIR_ALREADY_PREPARED')
-    require(all(sha(path) == digest for path, digest in evidence['pins'].items()), 'PAIR_CONFIGURATION_CHANGED')
+    source_pins(evidence)
     source = Corridor(evidence['session'])
     untouched(source)
     source_flow = Workflow(evidence['workflow'], source)
@@ -162,14 +176,14 @@ def restore(destination, evidence):
         immutable_file(path, inv.canonical(audit))
         record['audits'][entry] = {'path': str(path), 'sha256': sha(path)}
     immutable_file(destination/'resume.json', inv.canonical(record))
-    require(all(sha(path) == digest for path, digest in evidence['pins'].items()), 'PAIR_CONFIGURATION_CHANGED')
+    source_pins(evidence)
     return record
 
 
 def verify_restoration(path, *, historical=False):
     record = read(path)
     require(record['schema'] == 'editor-resume-v1', 'PAIR_CONFIGURATION_CHANGED')
-    require(all(sha(name) == digest for name, digest in record['source']['pins'].items()), 'PAIR_CONFIGURATION_CHANGED')
+    source_pins(record['source'])
     require(all(sha(row['path']) == row['sha256'] for row in record['audits'].values()), 'INVESTIGATION_CHANGED')
     controller = Corridor(record['session'])
     flow = Workflow(record['workflow'], controller)
@@ -202,6 +216,50 @@ def role_paths(config, role):
         return Path(config['input_assembly']), Path(config['workspace']), Path(config['input_assembly']).parents[1]/'prompt.md'
     row = config['roles']['reviewer']
     return Path(row['input_assembly']), Path(row['workspace']), Path(row['prompt'])
+
+
+def persist_reviewer_workspace(profile):
+    """Relocate fresh image workspaces before rendering; keep service readers unchanged."""
+    from structured_client_workspace import require_source_free
+    from structured_pass import input_delivery, subscription_client
+    profile = retention.persistent(profile)
+    require_source_free(profile)
+    config = subscription_client.verify(profile)
+    budget = read(profile/'budget.json')
+    require(not budget['runs'] and not budget['authorized'] and
+            not (profile/'authorization.json').exists() and 'editor_resume' not in config,
+            'PAIR_PROFILES_NOT_FRESH')
+    for role, row in config['roles'].items():
+        old = Path(row['workspace'])
+        new = profile/'workspaces'/role
+        require(not new.exists() and {str(p) for p in old.iterdir()} == set(row['media']),
+                'PAIR_CONFIGURATION_CHANGED')
+        assembly = input_delivery.verify(config['session'], row['input_assembly'])
+        prompt = Path(row['prompt'])
+        suffix = input_delivery.prompt(assembly, old).encode()
+        data = prompt.read_bytes()
+        require(data.endswith(suffix), 'PAIR_TASK_CHANGED')
+        new.mkdir(parents=True)
+        media = {}
+        for name, expected in row['media'].items():
+            source = Path(name)
+            require(not source.is_symlink() and sha(source) == expected, 'PAIR_CONFIGURATION_CHANGED')
+            target = new/source.name
+            immutable_file(target, source.read_bytes())
+            media[str(target)] = expected
+        policy = Path(row['settings']).with_name('policy.json')
+        rules = read(policy)
+        require(set(rules['reads']) == set(row['media']), 'PAIR_CONFIGURATION_CHANGED')
+        rules['reads'] = list(media)
+        save(policy, rules)
+        prompt.write_bytes(data[:-len(suffix)]+input_delivery.prompt(assembly, new).encode())
+        row.update(workspace=str(new), media=media)
+        row['files'].update({str(policy):sha(policy), str(prompt):sha(prompt)})
+    save(profile/'launch.json', config)
+    budget['configuration_sha256'] = sha(profile/'launch.json')
+    save(profile/'budget.json', budget)
+    subscription_client.verify(profile)
+    return config
 
 
 def render(profile, role, restoration, decision):
@@ -239,6 +297,7 @@ def render(profile, role, restoration, decision):
                  str(decision): sha(decision), str(Path(__file__).resolve()): sha(__file__)})
     review_code = Path(__file__).with_name('structured_reviewer_admission.py')
     pins[str(review_code)] = sha(review_code)
+    pins[str(Path(retention.__file__).resolve())] = sha(retention.__file__)
     save(profile/'launch.json', config)
     if role == 'reviewer':
         state['configuration_sha256'] = sha(profile/'launch.json')
@@ -342,10 +401,21 @@ def bind(root, controller, investigators, editor, reviewer, files):
             editor.get('pair_root') == reviewer.get('pair_root') == str(root), 'PAIR_PROFILE_MISMATCH')
     record, flow = verify_restoration(left['restoration'])
     require(record['session'] == str(controller.root), 'PAIR_PROFILE_MISMATCH')
+    # Historical identities may name temporary originals; only their checked
+    # persistent backing files are active launch dependencies.
+    for original, path in source_pins(record['source']).items():
+        retention.persistent(path)
+        files[path] = record['source']['pins'][original]
+    for row in record['audits'].values():
+        retention.persistent(row['path'])
+        files[row['path']] = row['sha256']
+    if record['source'].get('retained_pins'):
+        row = record['source']['retained_pins']
+        files[row['path']] = row['sha256']
     verify_admission(controller, editor)
     import structured_reviewer_admission as review_price
     review_price.verify(controller, reviewer)
-    for path in (Path(__file__).resolve(), Path(left['restoration']), Path(left['allocation_decision']),
+    for path in (Path(__file__).resolve(), Path(retention.__file__).resolve(), Path(left['restoration']), Path(left['allocation_decision']),
                  Path(right['allocation_decision']), Path(review_price.__file__),
                  controller.root/'editor-resume-admission.json',
                  controller.root/'reviewer-resume-admission.json', flow.root/'plan.json'):

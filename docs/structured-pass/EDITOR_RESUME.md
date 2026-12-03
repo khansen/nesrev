@@ -19,6 +19,14 @@ configuration and consumed invocation history. A changed source pin, native
 audit, citation or coverage binding refuses restoration. Gate temp caches are
 cleared in the new copy before any packet is sealed.
 
+Before temporary native profiles can be cleaned up, `retain_source` binds a
+hash-verified persistent copy of each purgeable pin. Original filenames remain
+provenance; admission reads the indexed backing files instead. The index must
+contain exactly the original pin set and hashes. Persistent originals remain
+checked in place. A missing or changed backing file refuses every subsequent
+restoration/admission check. Native artifact bytes and evidence identities are
+never rewritten to relocate them.
+
 The preparation record is written only after the copied evidence passes the
 same checks. Failed preparations have no completed `resume.json` admission.
 They must be kept as failed work or removed explicitly, never treated as an
@@ -64,6 +72,38 @@ The turn record stores the result and a digest of the priced pages. Unchanged
 edges already read in the same thread remain available; additional repeated
 reads still count against the delivered allowance. Native framing retains the
 earlier editor basis; it is not a new measurement of the reviewer client.
+
+## Persistent launch dependencies
+
+Use a short persistent directory outside every Git checkout for client profiles
+and pair state, such as a run directory under `~/.nesrev/structured/`. Client
+workspaces must remain source-free. A short path also avoids native socket
+path-length limits; system temporary directories are not a retention mechanism.
+
+The subscription adapter initially creates image workspaces in system temp.
+Call `persist_reviewer_workspace` on a fresh, unused reviewer profile before
+allocation rendering. It copies the exact media, updates the read policy and
+existing prompt paths, and rebinds the unused budget's configuration hash. It
+refuses used or authorized profiles. Reprice the actual resulting prompts.
+
+Every new packet must call `structured_retention.packet_preflight(root, manifest)`
+both before sealing and during the read-only launch precheck, alongside its
+existing hash and integrity checks. Pass the complete `files`, `external_pins`
+and `symlinks` maps, including witness, tool and historical-evidence dependencies.
+The location check rejects system temporary/cache trees and any symlink hop
+through them, even when the final target is persistent. Repository-local
+ignored storage is persistent; a directory's name alone does not make it system
+temp. Unsealed disposable tests may still use temporary storage.
+
+For an already constructed manifest, the same check is available as:
+
+```sh
+python3 -B scripts/structured_retention.py --packet <packet-root>
+```
+
+This location check supplements hash verification and grants no execution
+authority. Do not modify a sealed historical packet to retrofit it; its failing
+preflight is useful evidence, and the next packet must carry the new check.
 
 ## New authorization, existing lifecycle
 
