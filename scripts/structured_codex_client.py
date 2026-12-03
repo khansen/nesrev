@@ -701,7 +701,10 @@ def check_initial_editor(config):
         from structured_pass.launcher import Corridor
         assembly=json.loads(Path(config['input_assembly']).read_bytes())
         if assembly.get('startup') is not None:
-            editor_admission.verify(Corridor(config['session']),config)
+            if 'editor_resume' in config:
+                import structured_editor_resume as resume
+                resume.verify_admission(Corridor(config['session']),config)
+            else:editor_admission.verify(Corridor(config['session']),config)
     if sha(path)==config['initial_editor_sha256']:return
     # Investigation writes its journal elsewhere. Its sole permitted change to
     # the frozen editor is the service-checked admission receipt. Every other

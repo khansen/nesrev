@@ -40,16 +40,28 @@ def declarations():
 def check_inputs(controller, ci, cr, task):
     if controller.checked_editor().get('declared_inputs_sha256') is None:return
     left=read(ci['input_assembly']);right=read(cr['roles']['reviewer']['input_assembly'])
+    resumed = 'editor_resume' in ci or 'editor_resume' in cr
+    if resumed:
+        import structured_editor_resume as resume
+        require('editor_resume' in ci and 'editor_resume' in cr, 'PAIR_PROFILE_MISMATCH')
+        left=resume.effective_assembly(ci,'implementer')
+        right=resume.effective_assembly(cr,'reviewer')
     require(left['role']=='implementer' and right['role']=='reviewer', 'PAIR_INPUTS_CHANGED')
     require(left['task']==right['task']==task.decode(), 'PAIR_TASK_CHANGED')
     require(all(left[key]==right[key] for key in ('items','manifest_sha256','pass_id','objective','historical_label')),
             'PAIR_INPUTS_CHANGED')
     if left.get('startup') is not None or right.get('startup') is not None:
         from structured_pass import corridor_capacity
-        require(left.get('startup')==right.get('startup'),'PAIR_INPUTS_CHANGED')
+        if resumed:
+            require({k:v for k,v in left['startup'].items() if k!='budget'} ==
+                    {k:v for k,v in right['startup'].items() if k!='budget'}, 'PAIR_INPUTS_CHANGED')
+            import structured_reviewer_admission as review_price
+            review_price.verify(controller,cr)
+        else:require(left.get('startup')==right.get('startup'),'PAIR_INPUTS_CHANGED')
         if controller.editor.state.get('investigation_gate'):
             from structured_pass import editor_admission
-            editor_admission.verify(controller,ci)
+            if resumed:resume.verify_admission(controller,ci)
+            else:editor_admission.verify(controller,ci)
         else:
             corridor_capacity.verify_report(controller,read(controller.root/'corridor-capacity.json'),
                 task.decode(),left['startup']['budget'])
@@ -57,6 +69,14 @@ def check_inputs(controller, ci, cr, task):
 
 def read(path):
     return json.loads(Path(path).read_bytes())
+
+
+def plan_api(config):
+    if 'editor_resume' in config:
+        import structured_editor_resume
+        return structured_editor_resume
+    from structured_pass import session_plan
+    return session_plan
 
 
 def prepare(root, session, implementer, reviewer, task, application_repo=None, investigators=None):
@@ -96,8 +116,10 @@ def prepare(root, session, implementer, reviewer, task, application_repo=None, i
         'declarations': declarations(),
         'files': {str(p): sha(p) for p in files}}
     if controller.editor.state.get('investigation_gate'):
-        from structured_pass import session_plan
-        config['session_plan']=session_plan.bind(root,controller,investigators,ci,cr,config['files'])
+        if 'editor_resume' in ci:
+            config['editor_resume']={'path':ci['editor_resume']['restoration'],
+                                     'sha256':ci['editor_resume']['restoration_sha256']}
+        config['session_plan']=plan_api(config).bind(root,controller,investigators,ci,cr,config['files'])
     else:
         require(not investigators and ci.get('pair_root') is None and cr.get('pair_root') is None,
                 'PAIR_PROFILE_MISMATCH')
@@ -122,8 +144,7 @@ def verify(root):
     check_inputs(controller,ci,cr,(root/'task.txt').read_bytes())
     require(controller.config['run_id'] == config['run_id'] and config['handoff'] == str(controller.root/'handoff'), 'PAIR_RUN_CHANGED')
     if 'session_plan' in config:
-        from structured_pass import session_plan
-        session_plan.verify(root,config,controller)
+        plan_api(config).verify(root,config,controller)
     return config
 
 
@@ -336,10 +357,10 @@ def deliver(root, role, path, *, kind='notify', notified_status=None, notified_t
         config = verify(root); grant = authority(root,config); state = read(root/'state.json')
         require(state['stop'] is None and not any(t['result']=='running' for t in state['turns']), 'PAIR_RECOVERY_REQUIRED')
         if 'session_plan' in config:
-            from structured_pass import session_plan,session_slots
+            from structured_pass import session_slots
             slot=session_slots.expected(config,state)
             require(slot['phase']=='editing' and slot['role']==role and kind!='owner','PAIR_TURN_INVALID')
-            session_plan.admit_editor(config)
+            plan_api(config).admit_editor(config)
         busy=[]
         before = service_status(config,role,grant['deadline'],busy)
         if kind == 'notify':
@@ -364,6 +385,10 @@ def deliver(root, role, path, *, kind='notify', notified_status=None, notified_t
                         and data == (root/'task.txt').read_bytes(), 'PAIR_ALREADY_STARTED')
         require(bool(data.strip()), 'PAIR_MESSAGE_EMPTY')
         require(len(state['turns']) < grant['max_invocations'], 'INVOCATION_LIMIT')
+        reviewer_capacity=None
+        if role=='reviewer' and 'editor_resume' in config:
+            import structured_reviewer_admission as review_price
+            reviewer_capacity=review_price.before_turn(root,config,state,before)
         identifier = uuid.uuid4().hex
         if incoming is not None:
             incoming.update(result='accepted',turn_id=identifier)
@@ -376,6 +401,7 @@ def deliver(root, role, path, *, kind='notify', notified_status=None, notified_t
             'notification':token,'authority_sha256':sha(root/'authorization.json')})
         row = {'id':identifier,'role':role,'kind':kind,'message':str(message),'message_sha256':sha(message),
                'notification':token,'before':before,'result':'running','started':time.time(),'coordinator_busy':busy}
+        if reviewer_capacity is not None:row['reviewer_capacity']=reviewer_capacity
         deadline = min(grant['deadline'],time.time()+grant['turn_seconds'])
         if 'session_plan' in config:row.update(phase='editing',profile=str(profile),deadline=deadline)
         state['turns'].append(row); save(root/'state.json',state)
@@ -450,8 +476,7 @@ def extend(root, *, owner_message, deadline, invocations=0, responses=0):
 def worker(root, role):
     root=Path(root).resolve();config=verify(root);grant=authority(root,config)
     if role=='implementer' and 'session_plan' in config:
-        from structured_pass import session_plan
-        session_plan.investigate(root)
+        plan_api(config).investigate(root)
     if role=='implementer' and not any(t.get('phase')!='investigation' for t in read(root/'state.json')['turns']):
         deliver(root,role,root/'task.txt',kind='initial')
     if read(root/'state.json')['stop'] is not None:return 0
