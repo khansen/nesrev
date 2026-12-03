@@ -35,7 +35,8 @@ ERRORS=frozenset('''CORRIDOR_NOT_PUBLISHED CORRIDOR_NOT_STARTED CORRIDOR_CONFIG_
     BRIDGE_RUN_CHANGED PUBLISHER_BASE_MISMATCH PUBLISHER_STATE_UNAVAILABLE
     PUBLISHER_STORE_MISMATCH PUBLISHER_HEAD_MISMATCH PASS_BASE_NOT_ANCESTOR
     VERDICT_OUTSIDE_PASS CORRIDOR_OUTSIDE_PASS CORRIDOR_ROLE_INVALID REVIEW_ARCHIVE_EXISTS
-    APPLICATION_APPROVAL_CHANGED CLOSEOUT_ALREADY_APPLIED'''.split())
+    APPLICATION_APPROVAL_CHANGED CLOSEOUT_ALREADY_APPLIED REVIEW_NOT_AWAITING_REPAIR
+    REVIEW_ROUNDS_EXHAUSTED'''.split())
 common.PUBLIC_ERROR_CODES|=ERRORS|frozenset(RETRYABLE)|investigation.ERRORS
 
 
@@ -314,10 +315,14 @@ class Corridor:
             common.schema(arguments,*contract.CORRIDOR['closeout']);return self.closeout()
         if operation=='reready':
             common.schema(arguments,*contract.CORRIDOR['reready'])
-            require(isinstance(arguments['response'],str) and bool(arguments['response'].strip())
-                    and len(arguments['response'].encode())<=65536,'REQUEST_SCHEMA')
+            contract.value(isinstance(arguments['response'],str) and bool(arguments['response'].strip())
+                    and len(arguments['response'].encode())<=65536,'response',
+                    {'type':'nonempty string','maximum_utf8_bytes':65536})
             require(self.ensure_handoff() is not None,'CORRIDOR_NOT_PUBLISHED')
             state=self.status(role);head=state['handoff']['coverage']['pass_head']
+            contract.value(state['handoff']['status']=='CHANGES_REQUESTED','response',
+                {'required_status':'CHANGES_REQUESTED','source':'status.handoff.status'},
+                'REVIEW_NOT_AWAITING_REPAIR')
             folder=self.root/'handoff/.agents/runs'/self.config['run_id']
             with tempfile.NamedTemporaryFile(prefix='response-',suffix='.md',dir=folder) as source:
                 source.write(arguments['response'].encode());source.flush()

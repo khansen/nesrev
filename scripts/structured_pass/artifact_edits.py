@@ -54,6 +54,7 @@ REFERENCE_TYPES={
             'status':{'enum':sorted(RAW_RAM_STATUSES)},'constraint':'existing rows only; pass number is stamped by service'}},
     'warning_entry':{**WARNING_ENTRY,
         'declaration_id':{'source':'navigate(view=symbols).records[].record_id for the warned declaration; validation checks current diagnostics'},
+        'constraint':'Preserve surviving entries in their original order, and preserve an entry\'s rationale when renaming it. Certification stops if either identity condition fails.',
         'rationale':{'authored':'specific nonempty justification, at most 2000 characters, no pipe/CR/LF/NUL; generic retained/unused boilerplate is refused'}}}
 for _kind in KINDS:
     REFERENCE_TYPES[_kind+'_fields']={

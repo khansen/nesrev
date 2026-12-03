@@ -22,6 +22,13 @@ OPERATION_SCHEMAS = {
     'comment_insert': contract.fields('kind reason anchor_id preimage text', 'position'),
 }
 KINDS = frozenset(OPERATION_SCHEMAS)
+LOCALIZE_RULES = {
+    'selection':'Select a global declaration and an earlier global scope, each localized once; the scope stays global.',
+    'scope':'Localize every intervening global into that same scope in this batch.',
+    'references':'At least one reference; all references must be instructions inside the scope, with no JSR or JMP.',
+    'names':'Names must be unique within the resulting scope, including existing locals.',
+}
+OPERATION_SCHEMAS['localize']['rules'] = list(LOCALIZE_RULES.values())
 EXPRESSION_SHAPES = (
     contract.fields('integer', 'format'), contract.fields('declaration_id'),
     contract.fields('operator operands'))
@@ -76,6 +83,8 @@ def field_value(condition, field, type_name='source_edit_fields', code='SOURCE_E
 
 
 def selected(model, ident, preimage):
+    contract.value(isinstance(ident,str),'operations[].record_id',
+        {'source':'native statement, declaration or expression record ID'},'SOURCE_EDIT_SCHEMA')
     n=model.node(ident); lo,hi=model.ranges[n]
     field_value(digest(model.source[lo:hi])==preimage, 'preimage', code='SOURCE_EDIT_PREIMAGE')
     return n
@@ -84,7 +93,8 @@ def selected(model, ident, preimage):
 def declaration_anchor(model, node):
     """Keep leading native comment units attached to the selected statement."""
     start, _ = model.ranges[node]
-    require(start == 0 or model.source[start-1:start] == b'\n', 'SOURCE_EDIT_BOUNDARY')
+    contract.value(start == 0 or model.source[start-1:start] == b'\n',
+        'operations[].anchor_id', {'rule':'Anchor must start a source line.'}, 'SOURCE_EDIT_BOUNDARY')
     leading = []
     for unit in reversed(model.units):
         if unit['byte_start'] >= start:
@@ -144,11 +154,14 @@ def typed_expression(model, value, additions, depth=0):
     if 'declaration_id' in value:
         contract.check(value, EXPRESSION_SHAPES[1], 'SOURCE_EDIT_SCHEMA', path='expression')
         ident=value['declaration_id']
+        field_value(isinstance(ident,str),'declaration_id','source_expression')
         if ident in additions:name=additions[ident]
         else:
-            n=model.node(ident);require(n in model.declaration_records,'SOURCE_EDIT_BINDING')
+            n=model.node(ident)
+            field_value(n in model.declaration_records,'declaration_id','source_expression','SOURCE_EDIT_BINDING')
             name=model.name(n)
-            require(model.declaration_records[n]['kind'] in ('global','equ','local'),'SOURCE_EDIT_BINDING')
+            field_value(model.declaration_records[n]['kind'] in ('global','equ','local'),
+                'declaration_id','source_expression','SOURCE_EDIT_BINDING')
         return name.encode(), [ident]
     if 'operator' in value:
         contract.check(value, EXPRESSION_SHAPES[2], 'SOURCE_EDIT_SCHEMA', path='expression')
@@ -171,10 +184,12 @@ def localization_scopes(model, operations):
     for op in operations:
         if op['kind']!='localize':continue
         shape(op)
+        field_value(isinstance(op['scope_id'],str),'scope_id')
         n=selected(model,op['declaration_id'],op['preimage']);owner=model.node(op['scope_id'])
-        require(model.declaration_records.get(n,{}).get('kind')=='global'
+        contract.value(model.declaration_records.get(n,{}).get('kind')=='global'
                 and model.declaration_records.get(owner,{}).get('kind')=='global'
-                and n not in requests,'SOURCE_EDIT_SCOPE')
+                and n not in requests,'operations[].declaration_id/scope_id',
+                {'rule':LOCALIZE_RULES['selection']},'SOURCE_EDIT_SCOPE')
         require(isinstance(op['new_name'],str) and re.fullmatch('@@[a-z][A-Za-z0-9]*',op['new_name']), 'SOURCE_EDIT_SCHEMA')
         requests[n]=(owner,op['new_name'])
     if not requests:return {}
@@ -182,18 +197,23 @@ def localization_scopes(model, operations):
     positions={n:i for i,n in enumerate(globals_)};result={}
     for n,(owner,name) in requests.items():
         a,b=positions[owner],positions[n]
-        require(owner not in requests and a<b and
-                all(requests.get(d,(None,None))[0]==owner for d in globals_[a+1:b+1]),'SOURCE_EDIT_SCOPE')
+        contract.value(owner not in requests and a<b and
+                all(requests.get(d,(None,None))[0]==owner for d in globals_[a+1:b+1]),
+                'operations[].scope_id',{'rule':LOCALIZE_RULES['scope'],
+                    'declaration_id':model.ids[n],'scope_id':model.ids[owner]},'SOURCE_EDIT_SCOPE')
         following=next((d for d in globals_[b+1:] if requests.get(d,(None,None))[0]!=owner),None)
         start=model.ranges[owner][0];end=model.ranges[following][0] if following else len(model.source)
         refs=[r for r,d in model.bindings.items() if d==n]
-        require(refs and all(start<=model.ranges[r][0]<end and
+        contract.value(refs and all(start<=model.ranges[r][0]<end and
                 model.context(r) in model.instructions and model.instructions[model.context(r)]['mnemonic'] not in ('JSR','JMP')
-                for r in refs),'SOURCE_EDIT_SCOPE')
+                for r in refs),'operations[].declaration_id',
+                {'rule':LOCALIZE_RULES['references'],'declaration_id':model.ids[n]},'SOURCE_EDIT_SCOPE')
         names=[new for target,new in requests.values() if target==owner]
         names.extend(r['name'] for d,r in model.declaration_records.items()
                      if r['kind']=='local' and start<=model.ranges[d][0]<end)
-        require(len(set(names))==len(names),'SOURCE_EDIT_SCOPE')
+        contract.value(len(set(names))==len(names),'operations[].new_name',
+                {'rule':LOCALIZE_RULES['names'],'duplicates':sorted({name for name in names if names.count(name)>1})},
+                'SOURCE_EDIT_SCOPE')
         result[n]=(owner,refs)
     return result
 
@@ -223,7 +243,8 @@ def plan(model, operations):
         if kind=='declare':
             shape(op)
             n=selected(model,op['anchor_id'],op['preimage'])
-            require(model.facts[n]['kind'] in CONTEXTS|{'LABEL_NODE','LOCAL_LABEL_NODE','END_NODE'},'SOURCE_EDIT_BOUNDARY')
+            field_value(model.facts[n]['kind'] in CONTEXTS|{'LABEL_NODE','LOCAL_LABEL_NODE','END_NODE'},
+                'anchor_id',code='SOURCE_EDIT_BOUNDARY')
             field_value(op['declaration_kind'] in DECLARATION_KINDS,'declaration_kind')
             lo=declaration_anchor(model,n)
             refs=[]
@@ -235,14 +256,15 @@ def plan(model, operations):
         elif kind=='replace_expression':
             shape(op)
             n=selected(model,op['expression_id'],op['preimage'])
-            require(n in model.expression_records,'SOURCE_EDIT_BOUNDARY')
+            field_value(n in model.expression_records,'expression_id',code='SOURCE_EDIT_BOUNDARY')
             text,refs=typed_expression(model,op['expression'],additions)
             edits.append((*model.ranges[n],text));replaced.update(descendants(model,n))
             intents.append(('expression',n,refs))
         elif kind=='delete_declaration':
             shape(op)
             n=selected(model,op['declaration_id'],op['preimage'])
-            require(n in model.declaration_records and model.declaration_records[n]['kind'] in ('equ','global','local'), 'SOURCE_EDIT_BOUNDARY')
+            field_value(n in model.declaration_records and model.declaration_records[n]['kind'] in ('equ','global','local'),
+                'declaration_id',code='SOURCE_EDIT_BOUNDARY')
             edit=(*model.ranges[n],b'');edits.append(edit);cleared.append(edit)
             removed.update(descendants(model,n));deleted.add(n)
         elif kind=='localize':
@@ -254,65 +276,75 @@ def plan(model, operations):
         elif kind=='unit_replace':
             shape(op)
             field_value(isinstance(op['unit_id'],str) and re.fullmatch('u[0-9]+',op['unit_id']), 'unit_id')
-            i=int(op['unit_id'][1:]);require(i<len(model.units),'SOURCE_EDIT_BOUNDARY')
+            i=int(op['unit_id'][1:]);field_value(i<len(model.units),'unit_id',code='SOURCE_EDIT_BOUNDARY')
             unit=model.units[i];text=op['text']
             field_value(digest(bytes.fromhex(unit['hex']))==op['preimage'],'preimage', code='SOURCE_EDIT_PREIMAGE')
             field_value(isinstance(text,str) and len(text.encode())<=4096,'text')
-            require(unit['kind']=='comment' and (text=='' or text.startswith(';') and not any(c in text for c in '\r\n\x00'))
+            field_value(unit['kind']=='comment' and (text=='' or text.startswith(';') and not any(c in text for c in '\r\n\x00'))
                     or unit['kind']=='whitespace' and all(c in ' \t' for c in text)
-                    or unit['kind']=='newline' and all(c in ' \t\n' for c in text),'SOURCE_EDIT_BOUNDARY')
+                    or unit['kind']=='newline' and all(c in ' \t\n' for c in text),'text',code='SOURCE_EDIT_BOUNDARY')
             edit=(unit['byte_start'],unit['byte_end_exclusive'],text.encode());edits.append(edit)
             if text=='':cleared.append(edit)
         elif kind=='comment_insert':
             shape(op)
             n=selected(model,op['anchor_id'],op['preimage']);lo,hi=model.ranges[n]
-            require(model.facts[n]['kind'] in CONTEXTS|{'LABEL_NODE','LOCAL_LABEL_NODE','END_NODE'}, 'SOURCE_EDIT_BOUNDARY')
+            field_value(model.facts[n]['kind'] in CONTEXTS|{'LABEL_NODE','LOCAL_LABEL_NODE','END_NODE'},
+                'anchor_id',code='SOURCE_EDIT_BOUNDARY')
             text=op['text'];field_value(isinstance(text,str) and text.startswith(';') and len(text.encode())<=4096
                                   and not any(c in text for c in '\r\n\x00'),'text')
             position=op.get('position','header');field_value(position in POSITIONS,'position')
             if position=='header':
-                require(lo==0 or model.source[lo-1:lo]==b'\n','SOURCE_EDIT_BOUNDARY')
+                contract.value(lo==0 or model.source[lo-1:lo]==b'\n','operations[].anchor_id',
+                    {'rule':'Header anchor must start a source line.'},'SOURCE_EDIT_BOUNDARY')
                 edits.append((lo,lo,text.encode()+b'\n'))
             else:
                 tail=model.source[hi:].split(b'\n',1)[0]
-                require(tail.strip(b' \t')==b'','SOURCE_EDIT_BOUNDARY')
+                contract.value(tail.strip(b' \t')==b'','operations[].position',
+                    {'rule':'Inline insertion needs an empty line suffix; use header or replace the existing comment.'},'SOURCE_EDIT_BOUNDARY')
                 edits.append((hi,hi,b' '+text.encode()))
         elif kind=='reflow_data':
             shape(op)
             indent=op.get('continuation_indent','')
             field_value(isinstance(indent,str) and len(indent)<=16 and all(c in ' \t' for c in indent),'continuation_indent')
             ids=op['record_ids'];groups=op['groups']
-            require(isinstance(ids,list) and 1<=len(ids)<=128 and len(set(ids))==len(ids)
+            require(isinstance(ids,list) and 1<=len(ids)<=128 and all(isinstance(i,str) for i in ids) and len(set(ids))==len(ids)
                     and isinstance(op['preimages'],list) and len(ids)==len(op['preimages'])
                     and isinstance(groups,list) and groups and all(isinstance(g,list) and g for g in groups),'SOURCE_EDIT_SCHEMA')
             nodes=[selected(model,i,h) for i,h in zip(ids,op['preimages'])]
             data={r['syntax_id']:r for r in model.document['data']}
-            require(all(n in data for n in nodes),'SOURCE_EDIT_BOUNDARY')
-            require(nodes==sorted(nodes,key=lambda n:model.ranges[n]),'SOURCE_EDIT_IDENTITY')
+            field_value(all(n in data for n in nodes),'record_ids',code='SOURCE_EDIT_BOUNDARY')
+            field_value(nodes==sorted(nodes,key=lambda n:model.ranges[n]),'record_ids',code='SOURCE_EDIT_IDENTITY')
             widths={data[n]['element_width'] for n in nodes}
-            require(len(widths)==1,'SOURCE_EDIT_BOUNDARY')
+            field_value(len(widths)==1,'record_ids',code='SOURCE_EDIT_BOUNDARY')
             operands=[model.node(model.ids[next(e for e,r in model.expression_records.items() if r['id']==o['expression_id'])])
                       for n in nodes for o in data[n]['operands']]
-            require([i for g in groups for i in g]==[model.ids[n] for n in operands],'SOURCE_EDIT_IDENTITY')
+            field_value([i for g in groups for i in g]==[model.ids[n] for n in operands],'groups',code='SOURCE_EDIT_IDENTITY')
             formats=op.get('formats',{})
             require(isinstance(formats,dict) and set(formats)<={model.ids[n] for n in operands}
                     and all(isinstance(f,str) and f in FORMATS for f in formats.values()),
                     'SOURCE_EDIT_SCHEMA')
             locs=[model.locations[n] for n in nodes]
-            require(len({l['segment_id'] for l in locs})==1 and all(a['output_offset']+a['length']==b['output_offset']
-                    for a,b in zip(locs,locs[1:])),'SOURCE_EDIT_LAYOUT')
+            contract.value(len({l['segment_id'] for l in locs})==1 and all(a['output_offset']+a['length']==b['output_offset']
+                    for a,b in zip(locs,locs[1:])),'operations[].record_ids',
+                    {'rule':'Reflow records must be physically consecutive in one segment.'},'SOURCE_EDIT_LAYOUT')
             lo=model.ranges[nodes[0]][0];hi=model.ranges[nodes[-1]][1]
             for a,b in zip(nodes,nodes[1:]):
                 start,end=model.ranges[a][1],model.ranges[b][0];gap=model.source[start:end]
                 for x,y,_ in sorted(cleared,reverse=True):
                     if start<=x<=y<=end:gap=gap[:x-start]+gap[y-start:]
-                require(gap.strip(b' \t\r\n')==b'','SOURCE_EDIT_BOUNDARY')
+                contract.value(gap.strip(b' \t\r\n')==b'','operations[].record_ids',
+                    {'rule':'Remove intervening declarations or comments explicitly in this batch before reflow.'},'SOURCE_EDIT_BOUNDARY')
             cleared_ranges={(a,b) for a,b,_ in cleared}
-            require(all((u['byte_start'],u['byte_end_exclusive']) in cleared_ranges
-                        for u in model.units if u['kind']=='comment' and lo<=u['byte_start']<hi),'SOURCE_EDIT_BOUNDARY')
+            contract.value(all((u['byte_start'],u['byte_end_exclusive']) in cleared_ranges
+                        for u in model.units if u['kind']=='comment' and lo<=u['byte_start']<hi),
+                        'operations[].record_ids',{'rule':'Remove or relocate every comment inside the reflow span explicitly.'},'SOURCE_EDIT_BOUNDARY')
             text=b'';directive=b'.DB ' if next(iter(widths))==1 else b'.DW '
+            for boundary in op.get('boundaries',[]):
+                contract.value(isinstance(boundary['operand_id'],str),'operations[].boundaries[].operand_id',
+                    REFERENCE_TYPES['source_boundary']['operand_id'],'SOURCE_EDIT_SCHEMA')
             boundaries={b['operand_id']:b for b in op.get('boundaries',[])}
-            require(len(boundaries)==len(op.get('boundaries',[])) and set(boundaries)<={g[0] for g in groups},'SOURCE_EDIT_BOUNDARY')
+            contract.value(len(boundaries)==len(op.get('boundaries',[])) and set(boundaries)<={g[0] for g in groups},
+                'operations[].boundaries',{'rule':'Each boundary names a distinct first operand of a group.'},'SOURCE_EDIT_BOUNDARY')
             for group in groups:
                 if text:text+=b'\n'+indent.encode()
                 if group[0] in boundaries:
@@ -330,7 +362,9 @@ def plan(model, operations):
             edits=[edit for edit in edits if not(edit in cleared and lo<=edit[0]<=edit[1]<=hi)]
             edits.append((lo,hi,text))
             removed.update(nodes)
-    require(all(r in removed|replaced for r,d in model.bindings.items() if d in deleted),'SOURCE_EDIT_LIVE_DECLARATION')
+    contract.value(all(r in removed|replaced for r,d in model.bindings.items() if d in deleted),
+        'operations[].declaration_id',{'rule':'Remove or replace every reference to a deleted declaration in this batch.'},
+        'SOURCE_EDIT_LIVE_DECLARATION')
     edits.extend((lo,lo,b''.join(parts)) for lo,parts in insertions.items())
     edits.sort()
     require(all(a[1]<=b[0] and not (a[0]==a[1]==b[0]) for a,b in zip(edits,edits[1:])), 'SOURCE_EDIT_OVERLAP')

@@ -175,12 +175,18 @@ class Workflow:
             result['investigation-handoff-'+entry['id']]=inv.handoff(envelope['checkpoint'],self.config['catalog'])
         return result
 
-    def check_handoff_cap(self, state, additional=None):
+    def check_handoff_cap(self, state, additional=None, submission=None):
         values=self.handoffs(state)
         if additional is not None:
             values['investigation-handoff-'+additional['partition_id']]=additional
         generation=self.config['catalog']['binding']['generation']
         sizes={value['partition_id']:input_wire_bytes(value,key,generation) for key,value in values.items()}
+        if submission is not None:
+            ident=additional['partition_id']
+            cap=min(self.config['checkpoint_caps'][ident], self.config['checkpoint_bytes']-
+                    sum(size for key,size in sizes.items() if key!=ident))
+            if sizes[ident]>cap:
+                raise inv.checkpoint_size_error(submission,sizes[ident],cap)
         require(all(size<=self.config['checkpoint_caps'][entry] for entry,size in sizes.items()),
                 'INVESTIGATION_CHECKPOINT_TOO_LARGE')
         size=sum(sizes.values())
@@ -286,9 +292,10 @@ class Workflow:
                 'deliveries':[{'call_id':str(i),'position':i,'response_sha256':r['response_sha256']}
                               for i,r in enumerate(journal)]}
             candidate=inv.checkpoint(self.config['catalog'], self.entry(entry_id), submission, receipts,
-                                    provisional, maximum_bytes=self.config['checkpoint_bytes'])
+                                    provisional, maximum_bytes=self.config['checkpoint_caps'][entry_id],
+                                    session_id=session['session_id'])
             self.check_claim_links(state,entry_id,submission)
-            self.check_handoff_cap(state,inv.handoff(candidate,self.config['catalog']))
+            self.check_handoff_cap(state,inv.handoff(candidate,self.config['catalog']),submission)
             require(len(inv.canonical(submission)) <= self.config['checkpoint_bytes'],
                     'INVESTIGATION_CHECKPOINT_TOO_LARGE')
             blob = self.store.put(inv.canonical(submission))
@@ -306,7 +313,8 @@ class Workflow:
             receipts, checked = reconcile(self.journal(session), audit)
             submission = json.loads(self.store.get(session['staged']))
             accepted = inv.checkpoint(self.config['catalog'], self.entry(entry_id), submission, receipts,
-                                     checked, maximum_bytes=self.config['checkpoint_bytes'])
+                                     checked, maximum_bytes=self.config['checkpoint_bytes'],
+                                     session_id=session['session_id'])
             self.check_claim_links(state,entry_id,submission)
             self.check_handoff_cap(state,inv.handoff(accepted,self.config['catalog']))
             envelope = {'checkpoint':accepted,'parents':session['parents'],

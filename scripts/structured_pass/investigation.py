@@ -190,7 +190,7 @@ def coverage(value, assigned, receipts, audit):
             'audit_sha256': identity(audit), 'last_compaction': audit['last_compaction']}
 
 
-def checkpoint(value, entry, submission, receipts, audit, *, maximum_bytes):
+def checkpoint(value, entry, submission, receipts, audit, *, maximum_bytes, session_id=None):
     """Typed claims cite frozen evidence; completion is derived by the service."""
     check_catalog(value)
     require(type(maximum_bytes) is int and maximum_bytes > 0 and isinstance(submission, dict) and
@@ -223,16 +223,25 @@ def checkpoint(value, entry, submission, receipts, audit, *, maximum_bytes):
                 for ref in claim.get(name,[])), 'claims[].'+name,
                 {'type':'array of partition_id/claim_id string pairs'},'INVESTIGATION_CHECKPOINT_INVALID')
         ids.add(claim['id'])
-        require(bool(claim['citations']) or claim['confidence'] == 'unknown' and claim['unknowns'].strip(),
+        operation_contract.value(bool(claim['citations']) or claim['confidence'] == 'unknown' and claim['unknowns'].strip(),
+                'claims[].citations', {'rule':'Cite delivered evidence, or mark unknown and explain unknowns.'},
                 'INVESTIGATION_CITATION_INVALID')
-        require(claim['kind'] != 'absence' or bool(claim['searched_sets']),
+        operation_contract.value(claim['kind'] != 'absence' or bool(claim['searched_sets']),
+                'claims[].searched_sets', {'rule':'Absence claims require fully delivered searched sets.'},
                 'INVESTIGATION_COVERAGE_INCOMPLETE')
         for name,citation in [(name,c) for name in ('citations','contrary') for c in claim[name]]:
             field='claims[].'+name
             if isinstance(citation,dict) and 'input_id' in citation:
                 operation_contract.value(set(citation)=={'input_id','sha256','start','end'} and
-                        isinstance(citation['input_id'],str) and citation['input_id'] in value['inputs'],
-                        field+'.input_id',{'source':'delivered input.id'},'INVESTIGATION_CITATION_INVALID')
+                        isinstance(citation['input_id'],str),field+'.input_id',
+                        {'source':'delivered original input.id; investigation-* inputs are not citable'},
+                        'INVESTIGATION_CITATION_INVALID')
+                if citation['input_id'] not in value['inputs']:
+                    details={'field':field+'.input_id','accepted_values':sorted(value['inputs'])}
+                    # Echo only fixed service-owned IDs, never arbitrary input text.
+                    if citation['input_id'] in ('investigation-assignment','investigation-contract'):
+                        details['value']=citation['input_id']
+                    raise operation_contract.RequestError('INVESTIGATION_CITATION_INVALID',**details)
                 source=value['inputs'][citation['input_id']]
                 operation_contract.value(citation['sha256']==source['sha256'] and
                         type(citation['start']) is int and type(citation['end']) is int and
@@ -243,7 +252,8 @@ def checkpoint(value, entry, submission, receipts, audit, *, maximum_bytes):
                 end=citation['start']
                 for lo,hi in spans:
                     if lo<=end:end=max(end,hi)
-                require(end>=citation['end'],'INVESTIGATION_CITATION_INVALID')
+                operation_contract.value(end>=citation['end'],field,
+                    {'rule':'Read every cited character after the last compaction.'},'INVESTIGATION_CITATION_INVALID')
                 continue
             operation_contract.value(isinstance(citation, dict) and set(citation) == {'id', 'sha256'} and
                     isinstance(citation['id'],str) and citation['id'] in reached and
@@ -262,11 +272,23 @@ def checkpoint(value, entry, submission, receipts, audit, *, maximum_bytes):
                 set(decision['claims']) <= ids, 'decisions[].claims',
                 {'source':'IDs in this checkpoint claims'}, 'INVESTIGATION_CHECKPOINT_INVALID')
     result = {'schema': 'investigation-checkpoint-v1', 'catalog_sha256': value['sha256'],
-              'binding': value['binding'], 'partition_id': entry['id'], 'session_id': audit['session_id'],
+              'binding': value['binding'], 'partition_id': entry['id'],
+              'session_id': audit['session_id'] if session_id is None else session_id,
               'coverage': cov, 'completion': 'partial' if cov['remaining'] else 'complete', **submission}
     result['sha256'] = identity(result)
-    require(len(canonical(handoff(result, value))) <= maximum_bytes, 'INVESTIGATION_CHECKPOINT_TOO_LARGE')
+    rendered = handoff(result, value)
+    if len(canonical(rendered)) > maximum_bytes:
+        from .investigation_workflow import input_wire_bytes
+        raise checkpoint_size_error(submission, input_wire_bytes(rendered,
+            'investigation-handoff-'+entry['id'], value['binding']['generation']), maximum_bytes)
     return result
+
+
+def checkpoint_size_error(submission, wire_bytes, cap):
+    return operation_contract.RequestError('INVESTIGATION_CHECKPOINT_TOO_LARGE',
+        field='claims/decisions', submitted_bytes=len(canonical(submission)),
+        measured_wire_bytes=wire_bytes, cap_bytes=cap,
+        expected='Shorten claims/decisions and resubmit within this turn; preserve citations and unknowns.')
 
 
 def handoff(saved, value):
@@ -298,7 +320,7 @@ def recheck(saved, current, entry, receipts, audit, *, maximum_bytes, allow_part
     require(saved['sha256'] == identity({k: v for k, v in saved.items() if k != 'sha256'}),
             'INVESTIGATION_CHANGED')
     result = checkpoint(current, entry, {k: saved[k] for k in ('claims', 'decisions')},
-                        receipts, audit, maximum_bytes=maximum_bytes)
+                        receipts, audit, maximum_bytes=maximum_bytes, session_id=saved['session_id'])
     # Later ordinary calls may extend the audit without invalidating reads.
     # A later compaction requires a new accepted checkpoint, even after re-reads.
     def comparable(record):

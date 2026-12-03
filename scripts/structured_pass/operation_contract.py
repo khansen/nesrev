@@ -87,6 +87,7 @@ VERDICT = {
     'approve': (('ticket', 'report'), ()),
     'request-changes': (('ticket', 'report'), ()),
 }
+VERDICT_NAMES = {'approve':'APPROVED', 'request-changes':'CHANGES_REQUESTED'}
 CORRIDOR = {
     'guidance': (('name',), ('generation', 'offset', 'limit')),
     'review': (('ticket', 'generation', 'base_generation'), ('offset', 'limit')),
@@ -292,6 +293,8 @@ def complete_entry(operation, role, profile='corridor', document_paths=()):
     }
     if operation=='validation_evidence':
         result['availability']='Failure diagnostics only; EVIDENCE_UNAVAILABLE when no error records exist. Read candidate_status.gates for successful checks.'
+    if operation in VERDICT_NAMES:
+        values['report'].update(required_line='Verdict: '+VERDICT_NAMES[operation], maximum_utf8_bytes=65536)
     result['values']={key:values[key] for key in result['required']+result['optional']
                       if key not in result.get('sources',{}) and key in values}
     return result

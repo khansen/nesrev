@@ -398,7 +398,9 @@ def page(rows, metadata, binding, continuation, limit):
                   'columns':list(MATCH_COLUMNS),'constants':dict(MATCH_CONSTANTS)}
     offset = 0
     if continuation is not None:
-        require(isinstance(continuation, str) and len(continuation) <= 512, 'SEARCH_CONTINUATION_INVALID')
+        contract.value(isinstance(continuation, str) and len(continuation) <= 512,'continuation',
+            {'source':'search.continuation; omit on the first page','maximum_characters':512},
+            'SEARCH_CONTINUATION_INVALID')
         try:
             value = json.loads(base64.b64decode(continuation, altchars=b'-_', validate=True))
             offset = value['offset']

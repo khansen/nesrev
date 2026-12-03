@@ -56,13 +56,19 @@ class Bridge:
             return self.command('structured-report','--sequence',str(args['sequence']),
                                 '--offset',str(args.get('offset',0)),
                                 '--limit',str(args.get('limit',1024)))
-        expected = set(contract.VERDICT[op][0])
         state = self.command('status', '--json')
         require(state['run_id'] == self.config['run_id'], 'BRIDGE_RUN_CHANGED')
         if op == 'status':
             return state
-        require(all(isinstance(args[k], str) and args[k] for k in expected)
-                and len(args['report'].encode()) <= 65536, 'REQUEST_SCHEMA')
+        contract.value(any(args['ticket']==edge[1] for edge in state['coverage']['required_edges']),
+            'ticket', {'source':'status.handoff.coverage.required_edges[].1'})
+        contract.value(isinstance(args['report'],str) and bool(args['report'])
+                and len(args['report'].encode()) <= 65536,
+                'report', {'type':'nonempty string','maximum_utf8_bytes':65536})
+        verdict=contract.VERDICT_NAMES[op]
+        contract.value(bool(re.search(rf'(?im)^Verdict:\s*{verdict}\s*$',args['report'])),
+            'report',{'required_line':'Verdict: '+verdict})
+        learning.check_report(args['report'])
         # The report enters the same commands and canonical run history as CLI reports.
         folder = self.root / '.agents/runs' / self.config['run_id']
         with tempfile.NamedTemporaryFile(prefix='verdict-input-', suffix='.md', dir=folder) as source:
