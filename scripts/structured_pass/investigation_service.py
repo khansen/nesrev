@@ -73,6 +73,7 @@ class Session:
         return {'entry_id':self.entry['id'],'generation':catalog['binding']['generation'],
             'catalog_sha256':catalog['sha256'],
             'checkpoint_wire_cap':self.workflow.config['checkpoint_caps'][self.entry['id']],
+            'checkpoint_size_rule':'Cap counts claims, service metadata and escaped input pages. A size refusal reports submitted_bytes, measured_wire_bytes and cap_bytes; shorten and resubmit, preserving citations and unknowns.',
             'sets':{name:{'coverage_units':len(catalog['sets'][name])} for name in self.entry['sets']},
             'reads':reads,'handoff_inputs':['investigation-handoff-'+p for p in
                 self.workflow.config.get('handoff_dependencies',{}).get(self.entry['id'],[])],

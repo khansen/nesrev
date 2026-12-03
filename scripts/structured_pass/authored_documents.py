@@ -31,7 +31,8 @@ def sha(data):return hashlib.sha256(data).hexdigest() if data is not None else N
 
 
 def path_allowed(path,project,source,ownership):
-    require(isinstance(path,str) and path.startswith(project) and
+    contract.value(isinstance(path,str),'operations[].path',{'type':'string'},'DOCUMENT_SCHEMA')
+    require(path.startswith(project) and
         all(part not in ('','.','..') and not part.startswith('.') for part in path.split('/')) and
         not any(c in path for c in '\\\x00\r\n'), 'DOCUMENT_PATH_FORBIDDEN')
     kind=ownership(path,project,source)

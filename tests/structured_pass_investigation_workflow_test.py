@@ -186,7 +186,9 @@ class WorkflowTests(unittest.TestCase):
         self.audits['first']['session_id']='actual-native-thread'
         saved=self.finish('first')
         self.assertEqual(saved['completion'],'complete')
-        self.assertEqual(saved['session_id'],'actual-native-thread')
+        self.assertEqual(saved['session_id'],'thread-first')
+        state=json.loads((self.flow.root/'state.json').read_bytes())
+        self.assertEqual(state['sessions']['first']['native_session_id'],'actual-native-thread')
         for malformed in ([{'type':'input_text','text':'truncated'}],
                           [{'type':'input_text','text':'wrong envelope'},{'type':'input_text','text':'{}'}]):
             with self.assertRaisesRegex(ValueError,'^INVESTIGATION_AUDIT_MISMATCH$'):output_text(malformed)
@@ -223,6 +225,52 @@ class WorkflowTests(unittest.TestCase):
         restored=Workflow(self.flow.root)
         result=restored.admit_editor(self.audits)
         self.assertEqual(restored.admit_editor(self.audits),result)
+
+    def test_checkpoint_size_refusal_is_measured_correctable_and_recoverable(self):
+        from structured_pass.operation_contract import RequestError
+        from structured_pass.investigation_workflow import input_wire_bytes
+        self.begin('first');submission=self.unknown()
+        submission['claims'][0]['statement']='Bounded uncertainty. '*1800
+        before=(self.flow.root/'state.json').read_bytes()
+        with self.assertRaises(RequestError) as caught:self.flow.stage('first',submission)
+        details=caught.exception.details
+        self.assertEqual(details['field'],'claims/decisions')
+        self.assertEqual(details['submitted_bytes'],len(inv.canonical(submission)))
+        self.assertEqual(details['cap_bytes'],self.flow.config['checkpoint_caps']['first'])
+        self.assertGreater(details['measured_wire_bytes'],details['cap_bytes'])
+        self.assertEqual((self.flow.root/'state.json').read_bytes(),before)
+        self.assertEqual(self.flow.stage('first',self.unknown())['completion'],'pending_native_audit')
+        final=self.flow.finalize('first',self.audits['first'])
+        self.assertLess(input_wire_bytes(final,'investigation-handoff-first',self.g),details['cap_bytes'])
+
+    def test_near_cap_stage_and_finalize_use_same_coordinator_identity(self):
+        from structured_pass.investigation_workflow import input_wire_bytes
+        slot='a'*32
+        self.flow.begin('first',slot,{})
+        self.audits['first']={'session_id':'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',
+                             'last_compaction':-1,'calls':[]}
+        cap=self.flow.config['checkpoint_caps']['first']
+        submission=self.unknown()
+        def size(length):
+            submission['claims'][0]['statement']='x'*length
+            candidate=inv.checkpoint(self.flow.config['catalog'],self.flow.entry('first'),submission,[],
+                {'session_id':slot,'last_compaction':-1,'deliveries':[]},maximum_bytes=65536)
+            return input_wire_bytes(inv.handoff(candidate,self.flow.config['catalog']),
+                                    'investigation-handoff-first',self.g)
+        lo,hi=1,cap
+        while lo<hi:
+            mid=(lo+hi+1)//2
+            if size(mid)<=cap-1:lo=mid
+            else:hi=mid-1
+        stage_size=size(lo)
+        self.assertTrue(0<=cap-stage_size<4,(stage_size,cap))
+        self.flow.stage('first',submission)
+        final=self.flow.finalize('first',self.audits['first'])
+        self.assertEqual(final['session_id'],slot)
+        self.assertEqual(input_wire_bytes(final,'investigation-handoff-first',self.g),stage_size)
+        state=json.loads((self.flow.root/'state.json').read_bytes())
+        self.assertEqual(state['sessions']['first']['native_session_id'],self.audits['first']['session_id'])
+        self.flow.check_saved('first',self.audits['first'],state)
 
     def test_editor_transition_cannot_exceed_its_priced_cap(self):
         from structured_pass import investigation_workflow as workflow

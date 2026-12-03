@@ -54,6 +54,7 @@ REFERENCE_TYPES={
             'status':{'enum':sorted(RAW_RAM_STATUSES)},'constraint':'existing rows only; pass number is stamped by service'}},
     'warning_entry':{**WARNING_ENTRY,
         'declaration_id':{'source':'navigate(view=symbols).records[].record_id for the warned declaration; validation checks current diagnostics'},
+        'constraint':'Preserve surviving entries in their original order, and preserve an entry\'s rationale when renaming it. Certification stops if either identity condition fails.',
         'rationale':{'authored':'specific nonempty justification, at most 2000 characters, no pipe/CR/LF/NUL; generic retained/unused boilerplate is refused'}}}
 for _kind in KINDS:
     REFERENCE_TYPES[_kind+'_fields']={
@@ -127,9 +128,10 @@ def raw_ram_judgments(before,op,pass_id):
         require(key in indexed,'ARTIFACT_ROW_INVALID')
         row=indexed[key];require(row_hash(row)==change['preimage'],'ARTIFACT_EDIT_PREIMAGE')
         fields=change['fields']
-        require(isinstance(fields,dict) and fields and set(fields)<=RAW_RAM_AUTHORED
+        contract.value(isinstance(fields,dict) and fields and set(fields)<=RAW_RAM_AUTHORED
                 and all(isinstance(v,str) and len(v)<=2000 and not any(c in v for c in '\r\n\x00')
-                        for v in fields.values()),'ARTIFACT_EDIT_SCHEMA')
+                        for v in fields.values()),'changes[].fields',
+                REFERENCE_TYPES['raw_ram_change']['fields'],'ARTIFACT_EDIT_SCHEMA')
         require(fields.get('status',row['status']) in RAW_RAM_STATUSES,'ARTIFACT_ROW_INVALID')
         row.update(fields);row['last_pass_reviewed']=pass_id
     return raw_ram_bytes(before,rows)
@@ -323,8 +325,9 @@ def prepare(checkout,manifest,ops,project,document_changes=(),*,pass_id=None):
                 require(anchor in base_keys and any(r['label']==anchor for r in rows),'ARTIFACT_ROW_INVALID')
                 anchors.add(anchor)
             if row is not None:
-                require(isinstance(row,dict) and set(row)==set(FIELDS[op['kind']]) and row['label']==key
-                        and all(isinstance(v,str) and len(v)<=2000 and not any(c in v for c in '\r\n\x00') for v in row.values()),'ARTIFACT_EDIT_SCHEMA')
+                contract.value(isinstance(row,dict) and set(row)==set(FIELDS[op['kind']]) and row['label']==key
+                        and all(isinstance(v,str) and len(v)<=2000 and not any(c in v for c in '\r\n\x00') for v in row.values()),
+                        'changes[].row',REFERENCE_TYPES[op['kind']+'_fields']['row'],'ARTIFACT_EDIT_SCHEMA')
                 if op['kind']=='extent_rows':
                     require(re.fullmatch('[A-Za-z_][A-Za-z0-9_]*',key) is not None and row['reason'].strip()
                             and re.fullmatch('[0-9]+',row['expected_size']) is not None and int(row['expected_size'])>0,'ARTIFACT_ROW_INVALID')

@@ -70,6 +70,7 @@ def reference(document_paths=()):
                 'In a corridor preview, include scorecard_update and closeout together.',
                 'After preview, confirm its preview_digest; validate and publish confirm.candidate as cid.'],
             'request_counting': contract.REQUEST_COUNTING,
+            'submission_boundaries':'Stop on access outside the offered role, project paths or frozen plan; edits to generated or wrapper-owned content; changed stored evidence/configuration; unsupported stored layouts or unpageable evidence; certification, parity or layout failure; exhausted authority; or internal errors. These are not requests to trim or retry.',
             'question_budget': {'logical_requests':8,'text_response_bytes':contract.QUESTION_BYTES,
                 'page_maximum_bytes':24576,'counter':'volume.response_bytes on every text tool response',
                 'conversation_allowance':'Numeric allowance in the prepared task, including startup cost, lifecycle reserve and at least 10 percent estimation margin. Use the smaller of this remainder and the question ceiling; missing allowance requires a decision.',
@@ -134,7 +135,7 @@ def investigation_reference(document_paths=()):
         'native':{'required':['id','sha256'],'optional':[]},
         'input':{'required':['input_id','sha256','start','end'],'optional':[]}},
         'id':{'source':'citation.records[].id'},'sha256':{'source':'citation.records[].sha256 or input.sha256'},
-        'input_id':{'source':'input.id'},'start':{'source':'input.offset, in Unicode characters'},
+        'input_id':{'source':'delivered original input.id; investigation-* inputs are not citable'},'start':{'source':'input.offset, in Unicode characters'},
         'end':{'source':'input.offset plus delivered text length; every character in the cited span must have been delivered after compaction'}}
     types['investigation_claim_ref']={'required':['partition_id','claim_id'],'optional':[],
         'partition_id':{'source':'accepted handoff.partition_id or current assignment.entry_id'},

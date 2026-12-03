@@ -81,8 +81,8 @@ def require(ok, code='SEARCH_SCHEMA'):
         raise ValueError(code)
 
 
-def keys(value, required=(), optional=()):
-    contract.check(value,(required,optional),code='SEARCH_SCHEMA',path='query')
+def keys(value, required=(), optional=(), *, path='query'):
+    contract.check(value,(required,optional),code='SEARCH_SCHEMA',path=path)
 
 
 def packed(value):
@@ -104,13 +104,13 @@ def integer(value):
 
 
 def context(value):
-    keys(value, *CONTEXT_SCHEMA)
+    keys(value, *CONTEXT_SCHEMA, path='query.context')
     require(all(type(n) is int and 0 <= n <= 10 for n in value.values()))
     return value.get('before', 0), value.get('after', 0)
 
 
 def predicate(value):
-    keys(value, *PREDICATE_SCHEMA)
+    keys(value, *PREDICATE_SCHEMA, path='query.alternatives[][]')
     require(bool(value))
     for key, allowed in (('mnemonics', MNEMONICS), ('modes', MODES), ('shapes', SHAPES)):
         if key in value:
@@ -398,7 +398,9 @@ def page(rows, metadata, binding, continuation, limit):
                   'columns':list(MATCH_COLUMNS),'constants':dict(MATCH_CONSTANTS)}
     offset = 0
     if continuation is not None:
-        require(isinstance(continuation, str) and len(continuation) <= 512, 'SEARCH_CONTINUATION_INVALID')
+        contract.value(isinstance(continuation, str) and len(continuation) <= 512,'continuation',
+            {'source':'search.continuation; omit on the first page','maximum_characters':512},
+            'SEARCH_CONTINUATION_INVALID')
         try:
             value = json.loads(base64.b64decode(continuation, altchars=b'-_', validate=True))
             offset = value['offset']

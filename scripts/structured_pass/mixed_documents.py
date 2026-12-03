@@ -93,7 +93,8 @@ class Scorecard:
 
     def update(self, pid, fields):
         require(isinstance(fields,dict) and fields)
-        require(set(fields)<=AUTHORED,'WRAPPER_OWNED_FIELD')
+        contract.value(set(fields)<=AUTHORED,'operations[].fields',
+                       REFERENCE_TYPES['scorecard_fields']['fields'],'WRAPPER_OWNED_FIELD')
         fields = {key:cell(value) for key,value in fields.items()}
         before = self.rows.get(pid)
         if before is None:
@@ -169,8 +170,10 @@ def prepare(scorecard, deferrals, operations, pass_id):
              'revisit_condition':entry['revisit_condition'],'status':'open'}
         existing=[r for r in old_rows if r['pass_id']==pass_id and
                   (r['subject']==entry['subject'] or r['deferral']==entry['subject'])]
-        require(not existing or (len(existing)==1 and
-                all(existing[0][k]==v for k,v in new.items() if k!='subject')),'DEFERRAL_ROW_CONFLICT')
+        contract.value(not existing or (len(existing)==1 and
+                all(existing[0][k]==v for k,v in new.items() if k!='subject')),
+                'operations[].deferrals', {'rule':'An existing current-pass subject must keep its recorded disposition.',
+                'source':'document deferrals'}, 'DEFERRAL_ROW_CONFLICT')
         if not existing:expected.append(new)
     return {'data':data,'before':before,'draft':row,'deferrals_before':old_rows,
             'deferrals_expected':expected,'closeout':closeout}

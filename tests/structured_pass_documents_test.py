@@ -3,9 +3,12 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 """Neutral document fixtures for protected scorecard and deferral mutations."""
 import copy
+import tempfile
 import unittest
+from unittest.mock import patch
 
 from structured_pass import mixed_documents as mixed
+from structured_pass import error_policy, operation_contract
 
 
 SCORECARD=b'''# Progress
@@ -26,6 +29,21 @@ def operations(scorecard=SCORECARD,deferrals=DEFERRALS):
 
 
 class MixedDocuments(unittest.TestCase):
+    def test_service_prepared_draft_with_wrapper_results_still_stops(self):
+        ops=operations()
+        data=mixed.prepare(SCORECARD,DEFERRALS,ops,'2')['data']
+        draft=data.replace(b'| pending |',b'| pass |')
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);scorecard=root/'projects/sample'/mixed.SCORECARD
+            scorecard.parent.mkdir(parents=True);scorecard.write_bytes(draft)
+            with patch.object(mixed.subprocess,'run') as run:
+                with self.assertRaisesRegex(ValueError,'^WRAPPER_OWNED_FIELD$') as caught:
+                    mixed.run_closeout(root,'projects/sample','sample',ops,'2',root,{},root/'scripts')
+                run.assert_not_called()
+            self.assertNotIsInstance(caught.exception,operation_contract.RequestError)
+            self.assertEqual(error_policy.classify(str(caught.exception)),'terminal')
+            self.assertEqual(scorecard.read_bytes(),draft)
+
     def test_new_row_cannot_seed_wrapper_results(self):
         for key,value in [('verify','pass'),('docs_check','pass'),('rework_items','0'),('pass_id','1')]:
             ops=operations();ops[0]['fields'][key]=value

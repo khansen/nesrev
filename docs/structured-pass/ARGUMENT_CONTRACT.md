@@ -1,5 +1,8 @@
 # Client-visible operation arguments
 
+Submission contents have a separate [refusal inventory and recovery check](SUBMISSION_REFUSALS.md).
+Run that check alongside the argument matrix before preparing a live packet.
+
 Current status: the [offline correction](FG1_OFFLINE_CORRECTION.md) adds a
 captured operation reference and explicit recovery classes. Its changed
 declarations have loopback evidence only. The [r5 live smoke](FG1_LAUNCHER_ACCEPTANCE.md)

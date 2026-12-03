@@ -1,0 +1,2519 @@
+{
+  "schema": "submission-refusal-inventory-v1",
+  "scope": "Static over-approximation of submission owners and their core integrity/certification dependencies. Constructor, legacy and coordinator checks are retained to catch new terminal sites; real-dispatch tests distinguish recoverable content from boundary failures.",
+  "offered_operations": {
+    "investigator": [
+      "status",
+      "evidence",
+      "query",
+      "navigate",
+      "inspect",
+      "q09",
+      "documents",
+      "document",
+      "search",
+      "inputs",
+      "input",
+      "citation",
+      "checkpoint"
+    ],
+    "editor": [
+      "status",
+      "evidence",
+      "query",
+      "navigate",
+      "inspect",
+      "q09",
+      "documents",
+      "document",
+      "review",
+      "review_report",
+      "candidate_status",
+      "validation_evidence",
+      "search",
+      "inputs",
+      "input",
+      "preview",
+      "preview_page",
+      "confirm",
+      "validate",
+      "publish",
+      "start_chain",
+      "reready",
+      "closeout"
+    ],
+    "reviewer": [
+      "status",
+      "evidence",
+      "query",
+      "navigate",
+      "inspect",
+      "q09",
+      "documents",
+      "document",
+      "review",
+      "review_report",
+      "candidate_status",
+      "validation_evidence",
+      "search",
+      "inputs",
+      "input",
+      "approve",
+      "request-changes"
+    ]
+  },
+  "delivered_rules": {
+    "boundary": "access outside the offered role, project paths or frozen plan",
+    "configuration": "changed stored evidence/configuration",
+    "integrity": "changed stored evidence/configuration",
+    "certification": "certification, parity or layout failure",
+    "layout": "unsupported stored layouts or unpageable evidence",
+    "warning_identity": "Preserve surviving entries in their original order, and preserve an entry's rationale when renaming it.",
+    "plan": "frozen plan",
+    "limits": "exhausted authority",
+    "response": "unpageable evidence",
+    "internal": "internal errors"
+  },
+  "codes": {
+    "APPLICATION_APPROVAL_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "APPLICATION_FRICTION_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "APPLICATION_FRICTION_DIRTY": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_BLOB_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_EXPORT_FAILED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_LAYOUT_UNSUPPORTED": {
+      "category": "layout",
+      "reason": "The existing artifact cannot be represented by the supported lossless typed writer. A row edit cannot authorize rewriting opaque surrounding structure; stop for an operator decision.",
+      "rule_source": "input(operation-reference): unsupported stored layouts or unpageable evidence"
+    },
+    "ARTIFACT_MANIFEST_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_PATH_INVALID": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "ARTIFACT_PROVENANCE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_SCHEMA_UNSUPPORTED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "ARTIFACT_UNIT_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "BASE_ARTIFACT_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "BRIDGE_CONFIG_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "BRIDGE_RUN_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CANDIDATE_CHANGED_AFTER_VALIDATION": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CAPTURE_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CAPTURE_SOURCE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CLOSEOUT_ALREADY_APPLIED": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "CLOSEOUT_EVIDENCE_UNAVAILABLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CLOSEOUT_RESULT_INVALID": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CLOSEOUT_TOOLING_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CORRIDOR_CONFIG_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "CORRIDOR_OUTSIDE_PASS": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "CORRIDOR_ROLE_INVALID": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "CORRIDOR_RUN_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "DESTINATION_EXISTS": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "DOCUMENT_DELETE_CANONICAL_FORBIDDEN": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "DOCUMENT_PATH_FORBIDDEN": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "DOCUMENT_PREIMAGE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "EMPTY_REVIEW_RANGE": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "EVIDENCE_UNAVAILABLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend. The validation_evidence availability rule is delivered in its operation-reference entry.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "FORBIDDEN_PATH": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "GATE_ENVIRONMENT_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "GATE_TOOLCHAIN_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "GATE_TOOLCHAIN_UNAVAILABLE": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "GENERATED_PATH_SERVICE_OWNED": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "GENERATION_INPUT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "HEAD_OWNED_BY_PUBLISHER": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "INPUTS_UNAVAILABLE": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INPUT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INPUT_LIMIT_EXCEEDED": {
+      "category": "limits",
+      "reason": "The authorized review/publication allowance or required host resource is exhausted. Retrying with altered content cannot grant another round, chain or disk allocation.",
+      "rule_source": "input(operation-reference): exhausted authority"
+    },
+    "INPUT_SELECTION_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INSUFFICIENT_DISK_SPACE": {
+      "category": "limits",
+      "reason": "The authorized review/publication allowance or required host resource is exhausted. Retrying with altered content cannot grant another round, chain or disk allocation.",
+      "rule_source": "input(operation-reference): exhausted authority"
+    },
+    "INTERNAL_SERVICE_ERROR": {
+      "category": "internal",
+      "reason": "Unexpected Python exceptions and undeclared error messages are normalized to this terminal fallback. They are service defects, not a safe request-recovery contract.",
+      "rule_source": "input(operation-reference): internal errors"
+    },
+    "INVALID_PASS_ID": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "INVALID_REVIEW_ARTIFACT": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVALID_REVIEW_PROVENANCE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVALID_REVIEW_WINDOW": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVALID_VERDICT_HISTORY": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVALID_WINDOW_VERDICT": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVESTIGATION_AUDIT_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVESTIGATION_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVESTIGATION_CHECKPOINT_TOO_LARGE": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan. Stage raises a correctable RequestError before storing. Remaining bare checks verify accepted handoffs, aggregate/transition caps, or assert an already-proven stage invariant.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "INVESTIGATION_CONFLICT": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "INVESTIGATION_PLAN_INVALID": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "INVESTIGATION_READ_ONLY": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "INVESTIGATION_RECEIPT_INVALID": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "INVESTIGATION_TRANSITION_INVALID": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "LEARNING_HISTORY_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "LEARNING_SOURCE_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "MISSING_REVIEW_PROVENANCE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "MIXED_DOCUMENT_PREIMAGE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "MIXED_FILE_REQUIRES_TYPED_UPDATE": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "MIXED_REVIEW_PROJECT": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "NEW_GATE_FAILURE": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "OPERATION_NOT_AVAILABLE": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "OWNERSHIP_MANIFEST_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PASS_BASE_NOT_ANCESTOR": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PREVIEW_CONTENT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PREVIEW_DIGEST_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PRODUCER_CERTIFICATION_FAILED": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "PRODUCER_UNAVAILABLE": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PROJECT_PROFILE_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PROJECT_PROFILE_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PUBLICATION_CHAIN_LIMIT": {
+      "category": "limits",
+      "reason": "The authorized review/publication allowance or required host resource is exhausted. Retrying with altered content cannot grant another round, chain or disk allocation.",
+      "rule_source": "input(operation-reference): exhausted authority"
+    },
+    "PUBLICATION_RECEIPT_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PUBLISHER_BASE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PUBLISHER_HEAD_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PUBLISHER_STATE_UNAVAILABLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "PUBLISHER_STORE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "RAW_RAM_JUDGMENT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "RAW_RAM_REFRESH_UNSUPPORTED": {
+      "category": "layout",
+      "reason": "The existing artifact cannot be represented by the supported lossless typed writer. A row edit cannot authorize rewriting opaque surrounding structure; stop for an operator decision.",
+      "rule_source": "input(operation-reference): unsupported stored layouts or unpageable evidence"
+    },
+    "REASSEMBLY_DEPENDENCY_INVALID": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "REASSEMBLY_FAILED": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "REASSEMBLY_INPUT_OUTSIDE_TREE": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "RECORD_ALIGNMENT_FAILED": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "REFERENCE_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REFERENCE_INVALID": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "RESPONSE_TOO_LARGE": {
+      "category": "response",
+      "reason": "One indivisible row or an unpaged result exceeds the transport ceiling. A paging-aware bridge refusal remains correctable; without an available smaller response the caller must stop.",
+      "rule_source": "input(operation-reference): unpageable evidence"
+    },
+    "RETENTION_NOT_CONFIGURED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "RETENTION_PATH_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEWER_MUTATION_DENIED": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "REVIEWER_ONLY": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "REVIEW_ARCHIVE_EXISTS": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "REVIEW_CHAIN_CYCLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_COMMAND_FAILED": {
+      "category": "internal",
+      "reason": "The trusted review command failed outside its declared request-recovery cases. Missing verdict markers, invalid tickets and phase mistakes are prechecked; an unexpected command failure remains terminal.",
+      "rule_source": "input(operation-reference): internal errors"
+    },
+    "REVIEW_PASS_CONTEXT_MISSING": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_PROFILE_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_READ_ONLY": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "REVIEW_RECEIPT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_RECEIPT_UNAVAILABLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_REPORT_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_ROUNDS_EXHAUSTED": {
+      "category": "limits",
+      "reason": "The authorized review/publication allowance or required host resource is exhausted. Retrying with altered content cannot grant another round, chain or disk allocation.",
+      "rule_source": "input(operation-reference): exhausted authority"
+    },
+    "REVIEW_SESSION_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "REVIEW_WINDOW_REQUIRED": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan. The offered route validates the ticket type first; this lower CLI check is an invariant at that boundary.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "ROM_PARITY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "RUNTIME_PROFILE_MISMATCH": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "SEARCH_INPUT_UNAVAILABLE": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend. This legacy guidance method is not offered in corridor or investigator profiles; fixed inputs have their own input-integrity checks.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "SEARCH_ITEM_TOO_LARGE": {
+      "category": "response",
+      "reason": "One indivisible row or an unpaged result exceeds the transport ceiling. A paging-aware bridge refusal remains correctable; without an available smaller response the caller must stop.",
+      "rule_source": "input(operation-reference): unpageable evidence"
+    },
+    "SEMANTIC_CONTRACT": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_EDIT_BINDING": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_EDIT_BOUNDARY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published. The remaining declaration_anchor check verifies non-overlapping native trivia spans; selecting a wrong anchor is now correctable.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_EDIT_IDENTITY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_EDIT_LAYOUT": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_EDIT_SCOPE": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_BINARY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_IDENTITY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_INPUT": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_INVOCATION": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_JOIN": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_NOT_CERTIFIED": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_PARITY": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_PARTITION": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_PRODUCER": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "SOURCE_MODEL_SCHEMA": {
+      "category": "certification",
+      "reason": "A native source-model join or a post-edit certification/semantic check failed. Request preconditions are checked before mutation; these remaining sites certify the produced candidate, not the request shape. No unverified result may be published.",
+      "rule_source": "input(operation-reference): certification, parity or layout failure"
+    },
+    "STRUCTURED_ARCHIVE_CANONICAL_PATH_REQUIRED": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "STRUCTURED_COMMAND_UNAVAILABLE": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "STRUCTURED_MODE_REQUIRED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "STRUCTURED_RUN_ALREADY_EXISTS": {
+      "category": "plan",
+      "reason": "Only the coordinator may start, advance or close a fixed session plan. Missing phases, repeated consumption, stale claims or conflicting accepted handoffs require an owner decision; another submission must not silently extend the plan.",
+      "rule_source": "input(operation-reference): frozen plan"
+    },
+    "TOOLCHAIN_UNAVAILABLE": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "TOOLING_IDENTITY_MISMATCH": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "VERDICT_HISTORY_CHANGED": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "VERDICT_OUTSIDE_PASS": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "VERDICT_SCOPE_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "VERDICT_WINDOW_MISMATCH": {
+      "category": "integrity",
+      "reason": "This check authenticates stored source, capture, receipt, history or an immutable output; it is not a comparison with a caller-supplied preimage. A failure invalidates the evidence on which subsequent requests depend.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "VERIFICATION_POLICY_CHANGED": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "VERIFICATION_POLICY_INVALID": {
+      "category": "configuration",
+      "reason": "The operator-prepared configuration or toolchain is absent, incompatible or changed. The caller cannot repair trusted configuration through a submitted claim, edit or report.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "WARNING_IDENTITY_CHANGED": {
+      "category": "warning_identity",
+      "reason": "Validation preserves warning-row identity and order across renames. These checks run against freshly certified output after candidate validation has started. Changing order or rationale during a rename would break the retained identity proof; stop.",
+      "rule_source": "input(operation-reference): Preserve surviving entries in their original order, and preserve an entry's rationale when renaming it."
+    },
+    "WARNING_LAYOUT_UNSUPPORTED": {
+      "category": "layout",
+      "reason": "The existing artifact cannot be represented by the supported lossless typed writer. A row edit cannot authorize rewriting opaque surrounding structure; stop for an operator decision.",
+      "rule_source": "input(operation-reference): unsupported stored layouts or unpageable evidence"
+    },
+    "WARNING_ORDER_CHANGED": {
+      "category": "warning_identity",
+      "reason": "Validation preserves warning-row identity and order across renames. These checks run against freshly certified output after candidate validation has started. Changing order or rationale during a rename would break the retained identity proof; stop.",
+      "rule_source": "input(operation-reference): Preserve surviving entries in their original order, and preserve an entry's rationale when renaming it."
+    },
+    "WRAPPER_OWNED_FIELD": {
+      "category": "integrity",
+      "reason": "run_closeout checks a service-prepared draft: wrapper-owned cells must still be pending (or not measured). A changed stored draft is an integrity failure; submitted scorecard field keys are checked separately and are correctable.",
+      "rule_source": "input(operation-reference): changed stored evidence/configuration"
+    },
+    "WRAPPER_OWNED_ROW": {
+      "category": "boundary",
+      "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
+      "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    }
+  },
+  "sites": [
+    {
+      "module": "analogue_inputs",
+      "function": "capture",
+      "code": "SOURCE_MODEL_PRODUCER",
+      "count": 1
+    },
+    {
+      "module": "analogue_inputs",
+      "function": "project",
+      "code": "CAPTURE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "analogue_inputs",
+      "function": "rows",
+      "code": "CAPTURE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "analogue_inputs",
+      "function": "rows",
+      "code": "EVIDENCE_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "csv_bytes",
+      "code": "ARTIFACT_LAYOUT_UNSUPPORTED",
+      "count": 5
+    },
+    {
+      "module": "artifact_edits",
+      "function": "prepare",
+      "code": "WARNING_LAYOUT_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "raw_ram_bytes",
+      "code": "ARTIFACT_LAYOUT_UNSUPPORTED",
+      "count": 2
+    },
+    {
+      "module": "artifact_edits",
+      "function": "raw_ram_changes",
+      "code": "RAW_RAM_JUDGMENT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "raw_ram_changes",
+      "code": "RAW_RAM_REFRESH_UNSUPPORTED",
+      "count": 6
+    },
+    {
+      "module": "artifact_edits",
+      "function": "raw_ram_rows",
+      "code": "RAW_RAM_REFRESH_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "warning_bytes",
+      "code": "WARNING_LAYOUT_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "warning_bytes",
+      "code": "WARNING_ORDER_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "artifact_edits",
+      "function": "warning_changes",
+      "code": "WARNING_IDENTITY_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "artifact_edits",
+      "function": "warning_layout",
+      "code": "WARNING_LAYOUT_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "authored_documents",
+      "function": "check_spelling",
+      "code": "DOCUMENT_PATH_FORBIDDEN",
+      "count": 1
+    },
+    {
+      "module": "authored_documents",
+      "function": "path_allowed",
+      "code": "DOCUMENT_PATH_FORBIDDEN",
+      "count": 2
+    },
+    {
+      "module": "authored_documents",
+      "function": "path_allowed",
+      "code": "GENERATED_PATH_SERVICE_OWNED",
+      "count": 1
+    },
+    {
+      "module": "authored_documents",
+      "function": "path_allowed",
+      "code": "MIXED_FILE_REQUIRES_TYPED_UPDATE",
+      "count": 1
+    },
+    {
+      "module": "authored_documents",
+      "function": "read",
+      "code": "DOCUMENT_PATH_FORBIDDEN",
+      "count": 2
+    },
+    {
+      "module": "authored_documents",
+      "function": "read",
+      "code": "DOCUMENT_PREIMAGE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "authored_documents",
+      "function": "selected",
+      "code": "DOCUMENT_DELETE_CANONICAL_FORBIDDEN",
+      "count": 1
+    },
+    {
+      "module": "bridge",
+      "function": "mcp",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "current_project",
+      "function": "service_class",
+      "code": "PROJECT_PROFILE_CHANGED",
+      "count": 3
+    },
+    {
+      "module": "current_project",
+      "function": "service_class",
+      "code": "PROJECT_PROFILE_INVALID",
+      "count": 11
+    },
+    {
+      "module": "current_project",
+      "function": "service_class.ProjectService.apply_authored",
+      "code": "PROJECT_PROFILE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "current_project",
+      "function": "service_class.ProjectService.reload",
+      "code": "PROJECT_PROFILE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "current_project",
+      "function": "service_class.ProjectService.reload",
+      "code": "VERIFICATION_POLICY_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "admit",
+      "code": "INPUT_CHANGED",
+      "count": 5
+    },
+    {
+      "module": "declared_inputs",
+      "function": "admit",
+      "code": "INPUT_LIMIT_EXCEEDED",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "admit",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 17
+    },
+    {
+      "module": "declared_inputs",
+      "function": "admit.add",
+      "code": "INPUT_LIMIT_EXCEEDED",
+      "count": 3
+    },
+    {
+      "module": "declared_inputs",
+      "function": "admit.add",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "committed",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "identity",
+      "code": "INPUT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "declared_inputs",
+      "function": "image_dimensions",
+      "code": "INPUT_LIMIT_EXCEEDED",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "image_dimensions",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "image_inventory",
+      "code": "INPUT_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "image_inventory",
+      "code": "INPUT_LIMIT_EXCEEDED",
+      "count": 1
+    },
+    {
+      "module": "declared_inputs",
+      "function": "implementer_read",
+      "code": "INPUT_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "load",
+      "code": "INPUTS_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "declared_inputs",
+      "function": "load",
+      "code": "INPUT_CHANGED",
+      "count": 3
+    },
+    {
+      "module": "declared_inputs",
+      "function": "local",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 2
+    },
+    {
+      "module": "declared_inputs",
+      "function": "read",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "declared_inputs",
+      "function": "relative",
+      "code": "INPUT_SELECTION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.blob_path",
+      "code": "ARTIFACT_MANIFEST_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "ARTIFACT_MANIFEST_MISMATCH",
+      "count": 3
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "ARTIFACT_UNIT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "BASE_ARTIFACT_MISMATCH",
+      "count": 4
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "CAPTURE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "GENERATION_INPUT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "REFERENCE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.export",
+      "code": "TOOLCHAIN_UNAVAILABLE",
+      "count": 3
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.materialize",
+      "code": "DESTINATION_EXISTS",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.open",
+      "code": "ARTIFACT_MANIFEST_MISMATCH",
+      "count": 8
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.open",
+      "code": "ARTIFACT_SCHEMA_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.open",
+      "code": "ARTIFACT_UNIT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.open",
+      "code": "BASE_ARTIFACT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.open",
+      "code": "TOOLING_IDENTITY_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.preflight",
+      "code": "INSUFFICIENT_DISK_SPACE",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "Store.put",
+      "code": "ARTIFACT_BLOB_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "running_tooling",
+      "code": "TOOLING_IDENTITY_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "durable_artifact",
+      "function": "safe_path",
+      "code": "ARTIFACT_PATH_INVALID",
+      "count": 2
+    },
+    {
+      "module": "durable_artifact",
+      "function": "source_from_units",
+      "code": "ARTIFACT_UNIT_MISMATCH",
+      "count": 2
+    },
+    {
+      "module": "durable_artifact",
+      "function": "tooling_id",
+      "code": "TOOLING_IDENTITY_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "edit_records",
+      "function": "encode.expression",
+      "code": "SOURCE_MODEL_JOIN",
+      "count": 1
+    },
+    {
+      "module": "evidence_views",
+      "function": "page",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "gate_environment",
+      "function": "closeout_environment",
+      "code": "GATE_ENVIRONMENT_INVALID",
+      "count": 2
+    },
+    {
+      "module": "gate_environment",
+      "function": "configure",
+      "code": "GATE_TOOLCHAIN_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "gate_environment",
+      "function": "environment",
+      "code": "GATE_ENVIRONMENT_INVALID",
+      "count": 1
+    },
+    {
+      "module": "gate_environment",
+      "function": "environment",
+      "code": "GATE_TOOLCHAIN_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "gate_environment",
+      "function": "verification_environment",
+      "code": "GATE_ENVIRONMENT_INVALID",
+      "count": 1
+    },
+    {
+      "module": "input_delivery",
+      "function": "verify",
+      "code": "INPUTS_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "input_delivery",
+      "function": "verify",
+      "code": "INPUT_CHANGED",
+      "count": 4
+    },
+    {
+      "module": "investigation",
+      "function": "check_catalog",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "investigation",
+      "function": "coverage",
+      "code": "INVESTIGATION_PLAN_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation",
+      "function": "coverage",
+      "code": "INVESTIGATION_RECEIPT_INVALID",
+      "count": 3
+    },
+    {
+      "module": "investigation",
+      "function": "handoff",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "investigation",
+      "function": "partition_plan",
+      "code": "INVESTIGATION_PLAN_INVALID",
+      "count": 2
+    },
+    {
+      "module": "investigation",
+      "function": "receipt",
+      "code": "INVESTIGATION_RECEIPT_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation",
+      "function": "recheck",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "investigation",
+      "function": "record_page",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "investigation",
+      "function": "record_page",
+      "code": "INVESTIGATION_PLAN_INVALID",
+      "count": 2
+    },
+    {
+      "module": "investigation",
+      "function": "record_page",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "investigation_service",
+      "function": "Session.__init__",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "investigation_service",
+      "function": "Session.dispatch",
+      "code": "INVESTIGATION_READ_ONLY",
+      "count": 2
+    },
+    {
+      "module": "investigation_service",
+      "function": "Session.dispatch",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.admit_editor",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.admit_editor",
+      "code": "INVESTIGATION_CHECKPOINT_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.admit_editor",
+      "code": "INVESTIGATION_CONFLICT",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.admit_editor",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.begin",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 2
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.check_handoff_cap",
+      "code": "INVESTIGATION_CHECKPOINT_TOO_LARGE",
+      "count": 2
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.check_saved",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.check_saved",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.checked",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 4
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.delivered",
+      "code": "INVESTIGATION_RECEIPT_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.delivered",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.editor_inputs",
+      "code": "INVESTIGATION_READ_ONLY",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.entry",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.finalize",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.handoffs",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.prepare",
+      "code": "INVESTIGATION_PLAN_INVALID",
+      "count": 3
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.prepare",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.stage",
+      "code": "INVESTIGATION_CHECKPOINT_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.stage",
+      "code": "INVESTIGATION_TRANSITION_INVALID",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "Workflow.units",
+      "code": "INVESTIGATION_RECEIPT_INVALID",
+      "count": 2
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "input_page",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "output_text",
+      "code": "INVESTIGATION_AUDIT_MISMATCH",
+      "count": 3
+    },
+    {
+      "module": "investigation_workflow",
+      "function": "reconcile",
+      "code": "INVESTIGATION_AUDIT_MISMATCH",
+      "count": 5
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.__init__",
+      "code": "CORRIDOR_CONFIG_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.__init__",
+      "code": "PROJECT_PROFILE_INVALID",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._closeout",
+      "code": "CLOSEOUT_ALREADY_APPLIED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._closeout",
+      "code": "CLOSEOUT_EVIDENCE_UNAVAILABLE",
+      "count": 3
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._closeout",
+      "code": "REVIEW_ARCHIVE_EXISTS",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.approved_state",
+      "code": "APPLICATION_APPROVAL_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.checked_editor",
+      "code": "CORRIDOR_CONFIG_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.checked_editor",
+      "code": "CORRIDOR_RUN_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.dispatch",
+      "code": "CORRIDOR_ROLE_INVALID",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.dispatch",
+      "code": "INVESTIGATION_READ_ONLY",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.dispatch",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.dispatch",
+      "code": "REVIEWER_ONLY",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.initialize",
+      "code": "PROJECT_PROFILE_INVALID",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor.review",
+      "code": "CORRIDOR_OUTSIDE_PASS",
+      "count": 1
+    },
+    {
+      "module": "learning",
+      "function": "build",
+      "code": "APPLICATION_FRICTION_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "learning",
+      "function": "build",
+      "code": "APPLICATION_FRICTION_DIRTY",
+      "count": 1
+    },
+    {
+      "module": "learning",
+      "function": "check_inputs",
+      "code": "APPLICATION_FRICTION_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "learning",
+      "function": "check_plan",
+      "code": "LEARNING_SOURCE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "learning",
+      "function": "checked_responses",
+      "code": "LEARNING_HISTORY_CHANGED",
+      "count": 3
+    },
+    {
+      "module": "learning",
+      "function": "checked_responses",
+      "code": "LEARNING_SOURCE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "learning",
+      "function": "freeze",
+      "code": "LEARNING_SOURCE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "learning",
+      "function": "load",
+      "code": "LEARNING_SOURCE_CHANGED",
+      "count": 3
+    },
+    {
+      "module": "learning",
+      "function": "output_path",
+      "code": "LEARNING_SOURCE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "mixed_documents",
+      "function": "run_closeout",
+      "code": "CLOSEOUT_RESULT_INVALID",
+      "count": 10
+    },
+    {
+      "module": "mixed_documents",
+      "function": "run_closeout",
+      "code": "CLOSEOUT_TOOLING_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "mixed_documents",
+      "function": "run_closeout",
+      "code": "MIXED_DOCUMENT_PREIMAGE",
+      "count": 1
+    },
+    {
+      "module": "mixed_documents",
+      "function": "run_closeout",
+      "code": "WRAPPER_OWNED_FIELD",
+      "count": 1
+    },
+    {
+      "module": "model",
+      "function": "Model.__init__",
+      "code": "RECORD_ALIGNMENT_FAILED",
+      "count": 4
+    },
+    {
+      "module": "model",
+      "function": "Model.context",
+      "code": "SOURCE_MODEL_JOIN",
+      "count": 1
+    },
+    {
+      "module": "model",
+      "function": "translated",
+      "code": "RECORD_ALIGNMENT_FAILED",
+      "count": 1
+    },
+    {
+      "module": "navigation",
+      "function": "Navigation.edit",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "navigation",
+      "function": "Navigation.query",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "navigation",
+      "function": "Navigation.segment_records",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "navigation",
+      "function": "Navigation.source",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "navigation",
+      "function": "compact_records",
+      "code": "SOURCE_MODEL_JOIN",
+      "count": 1
+    },
+    {
+      "module": "ownership",
+      "function": "read",
+      "code": "OWNERSHIP_MANIFEST_INVALID",
+      "count": 2
+    },
+    {
+      "module": "ownership",
+      "function": "registry",
+      "code": "OWNERSHIP_MANIFEST_INVALID",
+      "count": 4
+    },
+    {
+      "module": "producer",
+      "function": "indexed",
+      "code": "SOURCE_MODEL_JOIN",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_BINARY",
+      "count": 2
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_IDENTITY",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_JOIN",
+      "count": 17
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_NOT_CERTIFIED",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_PARITY",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_PARTITION",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "loads",
+      "code": "SOURCE_MODEL_SCHEMA",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "PRODUCER_CERTIFICATION_FAILED",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "PRODUCER_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "SOURCE_MODEL_INPUT",
+      "count": 3
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "SOURCE_MODEL_INVOCATION",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "SOURCE_MODEL_PARITY",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "produce",
+      "code": "SOURCE_MODEL_PRODUCER",
+      "count": 1
+    },
+    {
+      "module": "producer",
+      "function": "read_ines",
+      "code": "REFERENCE_INVALID",
+      "count": 2
+    },
+    {
+      "module": "producer",
+      "function": "reconstruct",
+      "code": "SOURCE_MODEL_PARTITION",
+      "count": 4
+    },
+    {
+      "module": "publication",
+      "function": "configuration",
+      "code": "RETENTION_NOT_CONFIGURED",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "configuration",
+      "code": "TOOLCHAIN_UNAVAILABLE",
+      "count": 2
+    },
+    {
+      "module": "publication",
+      "function": "export_chain",
+      "code": "BASE_ARTIFACT_MISMATCH",
+      "count": 2
+    },
+    {
+      "module": "publication",
+      "function": "export_chain",
+      "code": "PUBLICATION_CHAIN_LIMIT",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "export_chain",
+      "code": "PUBLICATION_RECEIPT_MISMATCH",
+      "count": 3
+    },
+    {
+      "module": "publication",
+      "function": "export_chain",
+      "code": "RETENTION_NOT_CONFIGURED",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "immutable_file",
+      "code": "PUBLICATION_RECEIPT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "persistent_root",
+      "code": "RETENTION_PATH_INVALID",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "read_ticket",
+      "code": "PUBLICATION_RECEIPT_MISMATCH",
+      "count": 8
+    },
+    {
+      "module": "publication",
+      "function": "ticket_path",
+      "code": "PUBLICATION_RECEIPT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "publication",
+      "function": "toolchain",
+      "code": "TOOLCHAIN_UNAVAILABLE",
+      "count": 3
+    },
+    {
+      "module": "ram_evidence",
+      "function": "packed",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 2
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.confirm",
+      "code": "PREVIEW_DIGEST_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.confirm",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.guidance",
+      "code": "SEARCH_INPUT_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.inventory_result",
+      "code": "FORBIDDEN_PATH",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.preview",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.preview_page",
+      "code": "PREVIEW_CONTENT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "RenameService.q09",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "edits_for",
+      "code": "FORBIDDEN_PATH",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "edits_for",
+      "code": "GENERATED_PATH_SERVICE_OWNED",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "edits_for",
+      "code": "MIXED_FILE_REQUIRES_TYPED_UPDATE",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "edits_for",
+      "code": "WRAPPER_OWNED_ROW",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "ledger_operation",
+      "code": "FORBIDDEN_PATH",
+      "count": 1
+    },
+    {
+      "module": "rename_service",
+      "function": "ledger_operation",
+      "code": "GENERATED_PATH_SERVICE_OWNED",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "BASE_ARTIFACT_MISMATCH",
+      "count": 4
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "MISSING_REVIEW_PROVENANCE",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "REVIEW_PASS_CONTEXT_MISSING",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "REVIEW_PROFILE_INVALID",
+      "count": 2
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "REVIEW_SESSION_CHANGED",
+      "count": 5
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.__init__",
+      "code": "TOOLCHAIN_UNAVAILABLE",
+      "count": 2
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.dispatch",
+      "code": "REVIEW_READ_ONLY",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.document_pass_id",
+      "code": "REVIEW_PASS_CONTEXT_MISSING",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.instruction_review",
+      "code": "INVALID_REVIEW_PROVENANCE",
+      "count": 5
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.provenance",
+      "code": "ARTIFACT_PROVENANCE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.reassemble",
+      "code": "REASSEMBLY_DEPENDENCY_INVALID",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.reassemble",
+      "code": "REASSEMBLY_FAILED",
+      "count": 2
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.reassemble",
+      "code": "ROM_PARITY",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.reassemble",
+      "code": "TOOLCHAIN_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.reload",
+      "code": "REVIEW_SESSION_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.review",
+      "code": "INVALID_REVIEW_PROVENANCE",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.review",
+      "code": "MISSING_REVIEW_PROVENANCE",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "RetainedReviewService.save",
+      "code": "REVIEW_READ_ONLY",
+      "count": 1
+    },
+    {
+      "module": "retained_service",
+      "function": "check_reassembly_inputs",
+      "code": "REASSEMBLY_INPUT_OUTSIDE_TREE",
+      "count": 2
+    },
+    {
+      "module": "review_pages",
+      "function": "fit",
+      "code": "RESPONSE_TOO_LARGE",
+      "count": 1
+    },
+    {
+      "module": "search",
+      "function": "page",
+      "code": "SEARCH_ITEM_TOO_LARGE",
+      "count": 2
+    },
+    {
+      "module": "search",
+      "function": "text_rows",
+      "code": "SEARCH_INPUT_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.__init__",
+      "code": "RUNTIME_PROFILE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service._validate",
+      "code": "GENERATION_INPUT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service._validate",
+      "code": "INSUFFICIENT_DISK_SPACE",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service._validate",
+      "code": "NEW_GATE_FAILURE",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service._validate",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service._validate",
+      "code": "SEMANTIC_CONTRACT",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.amend",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.initialize",
+      "code": "CAPTURE_SOURCE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.model",
+      "code": "CAPTURE_SOURCE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.model",
+      "code": "GENERATION_INPUT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.model",
+      "code": "REFERENCE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.ownership",
+      "code": "CAPTURE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.propose",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.publish",
+      "code": "ARTIFACT_EXPORT_FAILED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.publish",
+      "code": "CANDIDATE_CHANGED_AFTER_VALIDATION",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.publish",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.start_chain",
+      "code": "PUBLICATION_RECEIPT_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.start_chain",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "Service.validation_evidence",
+      "code": "EVIDENCE_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "service",
+      "function": "check_capture",
+      "code": "CAPTURE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "source_edits",
+      "function": "declaration_anchor",
+      "code": "SOURCE_EDIT_BOUNDARY",
+      "count": 1
+    },
+    {
+      "module": "source_edits",
+      "function": "reconcile",
+      "code": "SOURCE_EDIT_BINDING",
+      "count": 1
+    },
+    {
+      "module": "source_edits",
+      "function": "reconcile",
+      "code": "SOURCE_EDIT_IDENTITY",
+      "count": 5
+    },
+    {
+      "module": "source_edits",
+      "function": "reconcile",
+      "code": "SOURCE_EDIT_LAYOUT",
+      "count": 4
+    },
+    {
+      "module": "source_edits",
+      "function": "reconcile",
+      "code": "SOURCE_EDIT_SCOPE",
+      "count": 1
+    },
+    {
+      "module": "source_edits",
+      "function": "reconcile.relocate",
+      "code": "SOURCE_EDIT_IDENTITY",
+      "count": 1
+    },
+    {
+      "module": "source_edits",
+      "function": "verify_expression",
+      "code": "SOURCE_EDIT_BINDING",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "archive",
+      "code": "REVIEW_ARCHIVE_EXISTS",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "archive",
+      "code": "STRUCTURED_ARCHIVE_CANONICAL_PATH_REQUIRED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "archive_document",
+      "code": "INVALID_PASS_ID",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "checked_coverage",
+      "code": "REVIEW_REPORT_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "structured_handoff",
+      "function": "checked_coverage",
+      "code": "VERDICT_HISTORY_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "dispatch",
+      "code": "BRIDGE_RUN_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "dispatch",
+      "code": "HEAD_OWNED_BY_PUBLISHER",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "dispatch",
+      "code": "REVIEW_ROUNDS_EXHAUSTED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "dispatch",
+      "code": "STRUCTURED_COMMAND_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "dispatch",
+      "code": "STRUCTURED_MODE_REQUIRED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "initialize",
+      "code": "EMPTY_REVIEW_RANGE",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "initialize",
+      "code": "MIXED_REVIEW_PROJECT",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "initialize",
+      "code": "PUBLISHER_HEAD_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "initialize",
+      "code": "STRUCTURED_RUN_ALREADY_EXISTS",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_candidate",
+      "code": "PUBLISHER_HEAD_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_candidate",
+      "code": "PUBLISHER_STATE_UNAVAILABLE",
+      "count": 3
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_head",
+      "code": "PUBLISHER_BASE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_head",
+      "code": "PUBLISHER_HEAD_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_head",
+      "code": "PUBLISHER_STATE_UNAVAILABLE",
+      "count": 3
+    },
+    {
+      "module": "structured_handoff",
+      "function": "published_head",
+      "code": "PUBLISHER_STORE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "verdict",
+      "code": "REVIEW_REPORT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "verdict",
+      "code": "REVIEW_WINDOW_REQUIRED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "verdict",
+      "code": "VERDICT_OUTSIDE_PASS",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "watch_state",
+      "code": "BRIDGE_RUN_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "structured_handoff",
+      "function": "watch_state",
+      "code": "STRUCTURED_MODE_REQUIRED",
+      "count": 1
+    },
+    {
+      "module": "verdict_bridge",
+      "function": "Bridge.__init__",
+      "code": "BRIDGE_CONFIG_INVALID",
+      "count": 2
+    },
+    {
+      "module": "verdict_bridge",
+      "function": "Bridge.command",
+      "code": "REVIEW_COMMAND_FAILED",
+      "count": 1
+    },
+    {
+      "module": "verdict_bridge",
+      "function": "Bridge.dispatch",
+      "code": "BRIDGE_RUN_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "verdict_bridge",
+      "function": "Bridge.dispatch",
+      "code": "OPERATION_NOT_AVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "verdict_bridge",
+      "function": "Bridge.dispatch",
+      "code": "REVIEWER_ONLY",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "check_evidence",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 4
+    },
+    {
+      "module": "verification_policy",
+      "function": "check_shape",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 7
+    },
+    {
+      "module": "verification_policy",
+      "function": "counts",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "counts.matches",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "expected_scorecard",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "run",
+      "code": "VERIFICATION_POLICY_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "run",
+      "code": "VERIFICATION_POLICY_INVALID",
+      "count": 1
+    },
+    {
+      "module": "verification_policy",
+      "function": "validate",
+      "code": "VERIFICATION_POLICY_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "coverage",
+      "code": "INVALID_VERDICT_HISTORY",
+      "count": 3
+    },
+    {
+      "module": "window_coverage",
+      "function": "coverage",
+      "code": "INVALID_WINDOW_VERDICT",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "coverage",
+      "code": "VERDICT_OUTSIDE_PASS",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "coverage",
+      "code": "VERDICT_SCOPE_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "coverage",
+      "code": "VERDICT_WINDOW_MISMATCH",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "pass_edges",
+      "code": "MIXED_REVIEW_PROJECT",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "pass_edges",
+      "code": "PASS_BASE_NOT_ANCESTOR",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "pass_edges",
+      "code": "REVIEW_CHAIN_CYCLE",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "receipt",
+      "code": "ARTIFACT_SCHEMA_UNSUPPORTED",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "receipt",
+      "code": "INVALID_REVIEW_ARTIFACT",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "receipt",
+      "code": "REVIEW_RECEIPT_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "receipt",
+      "code": "REVIEW_RECEIPT_UNAVAILABLE",
+      "count": 1
+    },
+    {
+      "module": "window_coverage",
+      "function": "window",
+      "code": "BASE_ARTIFACT_MISMATCH",
+      "count": 3
+    },
+    {
+      "module": "window_coverage",
+      "function": "window",
+      "code": "INVALID_REVIEW_WINDOW",
+      "count": 1
+    }
+  ]
+}
