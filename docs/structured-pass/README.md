@@ -24,6 +24,10 @@ search slice. Neither the feasibility decision nor offline acceptance authorizes
 a live run or completes the fresh-game path.
 The [source-span contract](SOURCE_SPANS.md) describes cross-label navigation
 and the logical-request, byte-volume and context-window limits for evidence.
+The [frozen-envelope cleanup rule](ENVELOPE_CLEANUP.md) gives both editing roles
+the same typed deferral policy for required cleanup outside the priced targets.
+The [editor restore path](EDITOR_RESUME.md) preserves an accepted investigation
+for a separately authorized fresh editor when the prior editor made no changes.
 
 The [fresh-game pass proposal](FRESH_GAME_PASS_SCOPE.md) scopes the next
 integration decision after early-pass admission: one independently reviewed
