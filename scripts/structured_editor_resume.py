@@ -7,6 +7,8 @@ import copy
 import json
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import structured_retention as retention
 
 from structured_pass import investigation as inv, service, startup_inputs
@@ -19,6 +21,8 @@ from structured_pass.publication import immutable_file, persistent_root
 EDITING_ROLES = ['implementer', 'reviewer', 'implementer', 'reviewer', 'implementer']
 BUDGET_KEYS = ('window_tokens', 'startup_tokens', 'lifecycle_tokens',
                'margin_tokens', 'bytes_per_1000_tokens')
+INVENTORY_READER_DELTA = frozenset(('artifact_edits.py', 'investigation_workflow.py', 'rename_service.py', 'mixed_documents.py',
+                                  'source_edits.py'))
 
 
 def read(path):
@@ -180,12 +184,76 @@ def restore(destination, evidence):
     return record
 
 
+def restore_inventory_delivery(destination, evidence, previous_code):
+    """Explicit pre-edit upgrade for the inventory-delivery correction only.
+
+    The previous pinned reader first performs its unchanged restoration. The
+    new reader must reproduce the entire catalog and accepted transition from
+    the unchanged captures before the upgraded copy can be admitted. This is
+    not permission to migrate a candidate, publication or changed evidence.
+    """
+    destination=persistent_root(destination)
+    require(not destination.exists(),'PAIR_ALREADY_PREPARED')
+    source_pins(evidence)
+    previous_code=Path(previous_code).resolve()
+    prior=read(Path(evidence['session'])/'editor/state.json')['reader_hashes']
+    current=service.reader_hashes()
+    changed={key for key in set(prior)|set(current) if prior.get(key)!=current.get(key)}
+    require(changed and changed<=INVENTORY_READER_DELTA,'RESUME_READER_UPGRADE_UNSUPPORTED')
+    program='''import json,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import structured_editor_resume as resume
+request=json.load(sys.stdin)
+resume.require(resume.service.reader_hashes()==request['readers'], 'RUNTIME_PROFILE_MISMATCH')
+resume.restore(Path(request['destination']),request['evidence'])
+'''
+    result=subprocess.run([sys.executable,'-B','-c',program,str(previous_code/'scripts')],
+        input=json.dumps({'destination':str(destination),'evidence':evidence,'readers':prior}),
+        text=True,capture_output=True,timeout=120)
+    require(result.returncode==0,'RESUME_PREVIOUS_READER_REFUSED')
+    state_path=destination/'session/editor/state.json'
+    state=read(state_path)
+    require(state['reader_hashes']==prior,'RUNTIME_PROFILE_MISMATCH')
+    state['reader_hashes']=current
+    save(state_path,state)
+    path=destination/'resume.json';record=read(path)
+    record['reader_upgrade']={'kind':'inventory-delivery-v1','previous':prior,'current':current,
+        'changed':sorted(changed),
+        'source_state':str(Path(evidence['session'])/'editor/state.json')}
+    save(path,record)
+    # Any failure leaves an unadmitted disposable copy, never a usable result.
+    verify_restoration(path)
+    return record
+
+
+def check_reader_upgrade(record, controller):
+    upgrade=record.get('reader_upgrade')
+    source=str(Path(record['source']['session'])/'editor/state.json')
+    pins=source_pins(record['source'])
+    require(source in pins,'RESUME_READER_UPGRADE_UNSUPPORTED')
+    previous=read(pins[source])['reader_hashes']
+    if upgrade is None:
+        require(controller.editor.state['reader_hashes']==previous,'RESUME_READER_UPGRADE_UNSUPPORTED')
+        return
+    require(set(upgrade)=={'kind','previous','current','changed','source_state'} and
+            upgrade['kind']=='inventory-delivery-v1','RESUME_READER_UPGRADE_UNSUPPORTED')
+    require(upgrade['source_state']==source and source in record['source']['pins'],
+            'RESUME_READER_UPGRADE_UNSUPPORTED')
+    current=service.reader_hashes()
+    changed=sorted(key for key in set(previous)|set(current) if previous.get(key)!=current.get(key))
+    require(previous==upgrade['previous'] and current==upgrade['current'] and
+            changed==upgrade['changed'] and changed and set(changed)<=INVENTORY_READER_DELTA and
+            controller.editor.state['reader_hashes']==current,'RESUME_READER_UPGRADE_UNSUPPORTED')
+
+
 def verify_restoration(path, *, historical=False):
     record = read(path)
     require(record['schema'] == 'editor-resume-v1', 'PAIR_CONFIGURATION_CHANGED')
     source_pins(record['source'])
     require(all(sha(row['path']) == row['sha256'] for row in record['audits'].values()), 'INVESTIGATION_CHANGED')
     controller = Corridor(record['session'])
+    check_reader_upgrade(record, controller)
     flow = Workflow(record['workflow'], controller)
     if not historical:
         untouched(controller)

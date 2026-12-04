@@ -47,7 +47,7 @@ REFERENCE_TYPES={
         'row':{'type':'exact artifact row object, all values strings; null deletes existing row'},
         'before_key':{'source':'existing label key to insert before; only for new non-null rows'}},
     'raw_ram_change':{**JUDGMENT_CHANGE,
-        'key':{'source':'evidence(view=artifact_rows,artifact=raw_ram_judgments).records[].key'},
+        'key':{'source':'evidence(view=artifact_rows,artifact=raw_ram_judgments).records[].key or decoded input investigation-inventory-targets key'},
         'preimage':{'source':'same selected record row_preimage'},
         'fields':{'type':'nonempty object','allowed':sorted(RAW_RAM_AUTHORED),
             'values':'authored strings, at most 2000 characters, no CR/LF/NUL',
@@ -70,6 +70,8 @@ for _kind in KINDS:
             'values':'authored strings, at most 2000 characters, no CR/LF/NUL',
             'constraint':'label equals change.key; extent expected_size is a positive decimal string and reason is nonempty'}
     OPERATION_SCHEMAS[_kind]['constraint']='At most one operation of this kind in a batch.'
+
+REFERENCE_TYPES['raw_ram_judgments_fields']['preimage']['source'] += ' or input investigation-inventory-targets preimage'
 
 
 def row_key(kind):return 'addr_hex' if kind=='raw_ram_judgments' else 'label'
@@ -348,6 +350,14 @@ def current_lines(data,kind):
     if kind=='warning_baseline':
         return [(i,line) for i,line in enumerate(data.decode().splitlines(),1) if line.strip() and not line.lstrip().startswith('#')]
     return [(i,' '.join(row.values())) for i,row in enumerate(read_rows(data,kind),2)]
+
+
+def authored_lines(data,kind):
+    """Before refresh, generated owner names are not writable prose."""
+    if kind=='raw_ram_judgments':
+        return [(i,' '.join(row[key] for key in sorted(RAW_RAM_AUTHORED)))
+                for i,row in enumerate(raw_ram_rows(data),2)]
+    return current_lines(data,kind)
 
 
 def entries(data,kind):

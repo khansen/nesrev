@@ -351,7 +351,7 @@ class RenameService(common.Service):
             if not path.casefold().endswith('.md') and artifact_kind is None or self.ownership(path,self.project,self.source)=='handoff-owned':
                 continue
             data=(Path(record['checkout'])/path).read_bytes()
-            lines=(artifact_edits.current_lines(data,artifact_kind) if artifact_kind else mixed.current_prose_lines(data,self.document_pass_id())
+            lines=(artifact_edits.authored_lines(data,artifact_kind) if artifact_kind else mixed.current_prose_lines(data,self.document_pass_id())
                    if path.casefold()==(self.project+mixed.SCORECARD).casefold()
                    else enumerate(data.decode().splitlines(),1))
             for number,line in lines:
@@ -395,6 +395,10 @@ class RenameService(common.Service):
         authored_changes=authored.prepare(record['checkout'],record['manifest'],operations,self.project,self.source,self.ownership)
         artifact_changes=artifact_edits.prepare(Path(record['checkout']),record['manifest'],operations,self.project,authored_changes,pass_id=self.document_pass_id())
         artifact_text={item['path']:(item['after'] if item['after'] is not None else artifact_edits.preview_warning(m,item['op'],operations)) for item in artifact_changes}
+        raw_path=self.project+artifact_edits.RAW_RAM_PATH
+        if raw_path in artifact_text and any(mentions(line,names) for _,line in
+                artifact_edits.authored_lines(artifact_text[raw_path],'raw_ram_judgments')):
+            raise common.ServiceError('UNDISPOSED_STALE_PROSE',paths=[raw_path])
         doc_ops={o['path']:o for o in authored.selected(operations,self.project,self.source,self.ownership)}
         for hit in prose['mentions']:
             if hit['kind']=='authored_prose' and hit['path'] not in self.generated:
@@ -403,7 +407,9 @@ class RenameService(common.Service):
                         raise common.ServiceError('UNDISPOSED_STALE_PROSE',paths=[hit['path']])
                     continue
                 if hit['path'] in artifact_text:
-                    if mentions(artifact_text[hit['path']].decode(),names):raise common.ServiceError('UNDISPOSED_STALE_PROSE',paths=[hit['path']])
+                    lines=(artifact_edits.authored_lines(artifact_text[hit['path']],'raw_ram_judgments')
+                           if hit['path']==raw_path else [(0,artifact_text[hit['path']].decode())])
+                    if any(mentions(line,names) for _,line in lines):raise common.ServiceError('UNDISPOSED_STALE_PROSE',paths=[hit['path']])
                     continue
                 replacement=doc_ops.get(hit['path'])
                 if replacement is None or mentions(replacement.get('text',''),names):

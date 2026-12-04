@@ -115,6 +115,29 @@ class JudgmentLifecycleTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory(dir=ROOT/'tmp',prefix='ram-test-');self.addCleanup(self.tmp.cleanup)
         self.root=Path(self.tmp.name)
 
+    def test_generated_owner_names_wait_for_refresh_but_authored_prose_does_not(self):
+        data=ledger();c=prepare(self.root,raw_ram=data);g=c.editor.state['current']
+        inspected=c.dispatch('inspect',{'generation':g,'symbol':'Entry'},'implementer')
+        records=c.dispatch('navigate',{'generation':g,'view':'records','symbol':'Entry'},'implementer')['records']
+        declaration=next(row for row in records if row.get('name')=='Entry')
+        ops=[{'kind':'rename','declaration_id':declaration['record_id'],'old_name':'Entry',
+              'new_name':'ServiceEntry','preimage':declaration['preimage_sha256']},
+             {'kind':'ledger_append',**{'path':inspected['ledger']['path'],'preimage':inspected['ledger']['sha256']},
+              'rows':[{'old_name':'Entry','new_name':'ServiceEntry','reason':'Fixture entry contract.',
+                       'confidence':'high','pass_id':'1'}]},operation(data),*closeout_ops(c,g)]
+        preview=c.dispatch('preview',{'generation':g,'operations':ops},'implementer')
+        self.assertIn('preview_digest',preview)
+        # Authored notes cannot be excused by generated owner columns.
+        bad=copy.deepcopy(ops)
+        bad[2]['changes'][0]['fields']['notes']='Entry still owns this byte.'
+        with self.assertRaisesRegex(ValueError,'UNDISPOSED_STALE_PROSE'):
+            c.dispatch('preview',{'generation':g,'operations':bad},'implementer')
+        cid=c.dispatch('confirm',{'generation':g,'preview_digest':preview['preview_digest']},'implementer')['candidate']
+        result=c.dispatch('validate',{'cid':cid},'implementer')
+        # This fixture deliberately does not refresh generated owner columns.
+        self.assertNotEqual(result['status'],'validated',result)
+        self.assertIn('UNDISPOSED_STALE_PROSE',json.dumps(result))
+
     def test_wrapper_cannot_undo_the_requested_judgment(self):
         data=ledger()
         reset="\nPath('projects/sample/"+edits.RAW_RAM_PATH+"').write_bytes(bytes.fromhex('"+data.hex()+"'))\n"
