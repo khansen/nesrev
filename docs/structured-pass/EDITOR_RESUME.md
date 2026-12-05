@@ -5,6 +5,11 @@ editor stopped without creating a candidate. It does not resume a failed client
 or continue editing across fresh contexts after publication. A live packet and
 a separate owner grant are still required.
 
+Before sealing the next application packet, run the
+[editor input rehearsal](EDITOR_READINESS.md). Its response-derived requests,
+complete input coverage and lifecycle receipt are checked by packet preflight;
+a valid restoration and capacity price alone do not establish edit readiness.
+
 `structured_editor_resume.inspect` checks the stopped pair, finished native
 investigator audits, quiescent processes, accepted checkpoints, citations,
 compaction windows and full inventory coverage. The editor must have no

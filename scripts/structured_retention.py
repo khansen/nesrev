@@ -92,8 +92,13 @@ def packet_preflight(root, manifest):
         checked.add(str(persistent(path)))
         target = Path(target)
         checked.add(str(persistent(target if target.is_absolute() else path.parent/target)))
-    return {'schema':'packet-retention-check-v1','checked_locations':len(checked),
+    result={'schema':'packet-retention-check-v1','checked_locations':len(checked),
             'temporary_dependencies':0}
+    application=manifest.get('limits',{}).get('application')
+    if application is True or isinstance(application,dict) and application.get('proposed'):
+        from structured_readiness_verify import packet_check
+        result['readiness']=packet_check(root,manifest)
+    return result
 
 
 def main():

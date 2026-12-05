@@ -376,17 +376,66 @@ class Workflow:
                 'INVESTIGATION_READ_ONLY')
         return {'investigation-transition':state['editing'],**self.handoffs(state),
                 'investigation-edit-targets':self.edit_target_index(),
-                'investigation-read-recipe':self.editor_recipe()}
+                'investigation-read-recipe':self.editor_recipe(),
+                'investigation-inventory-targets':self.inventory_targets()}
+
+    def inventory_targets(self):
+        """Current edit preimages for every byte in the frozen inventory.
+
+        These are lifecycle inputs, not new investigation facts. Reading after
+        publication returns current judgments and preimages for the same set.
+        """
+        from . import artifact_edits, authored_documents, declared_inputs, source_edits
+        editor=self.controller.editor
+        generation=editor.state['current'];record=editor.state['generations'][generation]
+        path=editor.project+artifact_edits.RAW_RAM_PATH
+        data=authored_documents.read(record['checkout'],record['manifest'],path)
+        selected=set(self.config['inventory']['ram_addresses'])
+        rows=artifact_edits.raw_ram_rows(data) if data is not None else []
+        rows=[r for r in rows if int(r['addr_hex'],16) in selected]
+        require({int(r['addr_hex'],16) for r in rows}==selected,'INVESTIGATION_CHANGED')
+        columns=['key','row_preimage','status','proposed_symbol','notes']
+        capture=editor.model(generation).capture
+        inputs=declared_inputs.load(capture) if (capture/declared_inputs.FILE).exists() else {'items':[]}
+        reference=next((r for r in inputs['items'] if r['id']=='operation-reference'),None)
+        updates=None
+        if reference:
+            original=json.loads((capture/reference['file']).read_bytes())
+            descriptors=[('raw_ram_change','key',artifact_edits.REFERENCE_TYPES),
+                         ('raw_ram_judgments_fields','preimage',artifact_edits.REFERENCE_TYPES),
+                         ('source_expression','declaration_id',source_edits.REFERENCE_TYPES)]
+            updates={'base_sha256':reference['sha256'],'fields':[
+                {'path':['types',kind,key],'before':original['types'][kind][key],
+                 'after':types[kind][key]} for kind,key,types in descriptors
+                if original['types'][kind][key]!=types[kind][key]]}
+        return {'encoding':'inventory-edit-v1','generation':generation,'path':path,
+            'preimage':authored_documents.sha(data),'columns':columns,
+            'contract_updates':updates,
+            'records':[[r['addr_hex'],artifact_edits.row_hash(r),r['status'],r['proposed_symbol'],r['notes']]
+                       for r in rows],
+            'reading_rule':'Lifecycle edit preparation: read this input completely before raw_ram_judgments. '
+                'Zip columns with each record. key and row_preimage are source values for changes[].key '
+                'and changes[].preimage; preimage is the operation file preimage. '
+                'The three remaining fields are the current editable values. '
+                'Flush every inspected byte, including deferred or negative judgments. '
+                'Reviewers read the same input on the published generation. '
+                'Apply contract_updates to the fully read operation-reference only when its hash and each '
+                'before field match. Existing identities stay sourced; new:<name> is authored only for '
+                'a declaration in the same batch. No frozen investigation evidence is replaced.'}
 
     def editor_recipe(self):
         from . import read_recipe
-        return read_recipe.editor_recipe(self.config['inventory'],self.config['edit_targets'])
+        recipe=read_recipe.editor_recipe(self.config['inventory'],self.config['edit_targets'])
+        return {**recipe,'edit_preparation':[{'operation':'input',
+            'arguments':{'input_id':'investigation-inventory-targets'},
+            'purpose':'Every RAM judgment, including deferred names; charge to the lifecycle reserve.'}]}
 
     def transition_wire_bytes(self, receipt, handoffs):
         generation=self.config['catalog']['binding']['generation']
         values={'investigation-transition':receipt,**handoffs,
                 'investigation-edit-targets':self.edit_target_index(),
-                'investigation-read-recipe':self.editor_recipe()}
+                'investigation-read-recipe':self.editor_recipe(),
+                'investigation-inventory-targets':{}}
         index=[{'id':key,'kind':'investigation','generation':generation,'sha256':inv.identity(value)}
                for key,value in values.items()]
         return (input_wire_bytes(receipt,'investigation-transition',generation)+

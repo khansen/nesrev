@@ -1395,6 +1395,13 @@
     },
     {
       "module": "investigation_workflow",
+      "function": "Workflow.inventory_targets",
+      "code": "INVESTIGATION_CHANGED",
+      "count": 1,
+      "reason": "The current stored ledger must contain every byte in the frozen corridor inventory; a missing stored row invalidates the prepared edit inputs, independently of caller arguments."
+    },
+    {
+      "module": "investigation_workflow",
       "function": "Workflow.prepare",
       "code": "INVESTIGATION_PLAN_INVALID",
       "count": 3
@@ -1589,7 +1596,8 @@
       "module": "mixed_documents",
       "function": "run_closeout",
       "code": "CLOSEOUT_TOOLING_CHANGED",
-      "count": 1
+      "count": 2,
+      "reason": "The pinned wrapper scripts must remain unchanged during both inventory preparation and closeout execution."
     },
     {
       "module": "mixed_documents",
