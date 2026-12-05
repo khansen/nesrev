@@ -1,0 +1,281 @@
+{
+  "schema": "structured-pass-retrospective-evidence-v1",
+  "scope": {
+    "start_date": "2026-11-24",
+    "end_date": "2026-12-05",
+    "inclusive_calendar_dates": 12,
+    "date_difference_days": 11,
+    "boundary": "After the prior multi-session retrospective, through the architecture decision; not all historical structured runs."
+  },
+  "basis": "Read retained reports and reduced usage records; recomputed totals, not raw native captures or tests. The separate drafts are preserved byte-for-byte. Local paths identify ignored retained evidence and may not exist in a fresh clone; numerical reductions here remain durable.",
+  "sources": {
+    "r5": {
+      "local_path": "tmp/fg1-pass-result-r5-20261124/REPORT.md",
+      "sha256": "62df0d71c6c3bc9e7c26c27321589c279c87b7a731235597465f681efa27cb67"
+    },
+    "r7": {
+      "local_path": "tmp/fg1-pass-result-r7-20261126/REPORT.md",
+      "sha256": "ee1211c5bbafe4c5c16a33673f0f11fab74bb5d115c9fe0efab03ef287208144"
+    },
+    "r8": {
+      "local_path": "tmp/fg1-pass-result-r8-20261203/REPORT.md",
+      "sha256": "a80da34c7ef4c56157dd586fb5ea3967dc5ed4eef1f75a90ccf1cc89e190c11b"
+    },
+    "r9": {
+      "local_path": "tmp/fg1-pass-result-r9-20261203/REPORT.md",
+      "sha256": "5cfb3f6ce22e55631bb3f4c4e2da932de554a70d4cd1323b24e7aa345a74455f"
+    },
+    "r10": {
+      "local_path": "tmp/fg1-r10-result-20261204/HANDOFF.md",
+      "sha256": "08eb90ccdef96b031c7eb43336829d1ba31653488a526ecd137e3212144c12e8"
+    },
+    "readiness": {
+      "local_path": "tmp/fg1-editor-readiness-20261204/HANDOFF.md",
+      "sha256": "cfeaa8576edd552cafbaede7cf1b72bb72f3d0de60cbfc7e4339041b447f2239"
+    },
+    "full_workload": {
+      "local_path": "tmp/fg1-full-edit-cost-20261204/HANDOFF.md",
+      "sha256": "1bd566ec1448888f03779aaef9f9f73db04ed87ab0987c28d6e6111b04e8898f"
+    },
+    "grouped": {
+      "local_path": "tmp/fg1-group-implementation-20261205/HANDOFF.md",
+      "sha256": "b67081ca2ebb58c2676d28463b8d71054c937df4761628fadd456900384dd5dd"
+    },
+    "smaller_initial": {
+      "local_path": "tmp/fg1-corridor-sizing-20261205/HANDOFF.md",
+      "sha256": "c9731339f1a8ddf0672961242f593b3ec8726cf4aa49f3727727618408dcc0e1"
+    },
+    "smaller_rework": {
+      "local_path": "tmp/fg1-corridor-rework-policy-20261205/HANDOFF.md",
+      "sha256": "067237953325c622c0e1e5f72c3d8f82d026eb819f741c6f7b1ee094e9359f6a"
+    },
+    "arguments": {
+      "local_path": "tmp/fg1-argument-recovery-20261125/HANDOFF.md",
+      "sha256": "e15f0005eb567ba766eeefe6f820555e13ed09b8f6c4d275dce089159c2e61e1"
+    },
+    "read_recipes": {
+      "local_path": "tmp/fg1-priced-arguments-20261126/HANDOFF.md",
+      "sha256": "e9d16d2917ebeb256c0ddb31ac689b2f51d3dd638fde6eb3eb506f1327a1581c"
+    },
+    "prompt_status_growth": {
+      "local_path": "tmp/fg1-envelope-deferrals-20261203/HANDOFF.md",
+      "sha256": "ea0fcad0b8026411c8e8ad655fe2eda416c68e567da53aa94696fd2ac5ce3a1f"
+    },
+    "retention": {
+      "local_path": "tmp/fg1-resume-retention-20261203/HANDOFF.md",
+      "sha256": "16f8a229a5fa10eaca23fed8df8fdfcf931fb4e9827acf83e3f03e79b6b3a8f1"
+    },
+    "model_metadata": {
+      "local_path": "tmp/fg1-wide-window-20261205/MODEL_METADATA.json",
+      "sha256": "53995f4916cfd77988dd6ffd6ff4aa5a7ea3e16a9d4530c2af7772605df15f93"
+    },
+    "wide_window_hold": {
+      "local_path": "tmp/fg1-wide-window-20261205/STATUS.json",
+      "sha256": "ebb3a7bcdd3428c87d4ab2530e98f8232973df368af9cd045cd44e21e6114c02"
+    },
+    "hybrid_proposal": {
+      "local_path": "tmp/fg1-hybrid-scope-20261205/PROPOSAL.md",
+      "sha256": "79fddd6af892182535179fd53c8ba600da2bb7a8fc769cd544c1dbdbaf6746c7"
+    },
+    "codex_draft": {
+      "local_path": "tmp/fg1-structured-retro-20261205/CODEX_RETRO.md",
+      "sha256": "3d760e52db520396c74670e163eb7684f0fe0687bc73c9bbbd442091093884a7"
+    },
+    "claude_draft": {
+      "local_path": "tmp/fg1-structured-retro-20261205/CLAUDE_RETRO.md",
+      "sha256": "10fcd564478334ed3edd8a6ee74c58c4c8d55dae556a8e5405273e0d9a565ad4"
+    }
+  },
+  "live_attempts": [
+    {
+      "attempt": "r5",
+      "elapsed_seconds": 678.7122802734375,
+      "setup_seconds": 593.973680973053,
+      "input_tokens": 35405,
+      "cached_input_tokens": 26368,
+      "output_tokens": 489,
+      "reasoning_output_tokens": 233,
+      "usage_complete": true,
+      "summary_source": {
+        "local_path": "tmp/fg1-pass-result-r5-20261124/SUMMARY.json",
+        "sha256": "1b137f70d0acccc9610f484809448a3b9d4b50184626bb64161d39aa02812a3c"
+      },
+      "usage_source": {
+        "local_path": "tmp/fg1-pass-result-r5-20261124/USAGE.json",
+        "sha256": "a500e25de17278b0c0a3eefd3aad62b533a20feee25c5df12e63498325295fd4"
+      }
+    },
+    {
+      "attempt": "r7",
+      "elapsed_seconds": 667.9149107933044,
+      "setup_seconds": 595.8624818325043,
+      "input_tokens": 77060,
+      "cached_input_tokens": 60672,
+      "output_tokens": 464,
+      "reasoning_output_tokens": 97,
+      "usage_complete": false,
+      "summary_source": {
+        "local_path": "tmp/fg1-pass-result-r7-20261126/SUMMARY.json",
+        "sha256": "0715dfaf15f4cdd4ac2caf06a3dc459a8a6dbd26b4a53b3230c911c9e06bd9aa"
+      },
+      "usage_source": {
+        "local_path": "tmp/fg1-pass-result-r7-20261126/USAGE.json",
+        "sha256": "48d61002d0af563c451ebd466a4f271db120c8f9dcafa4dca3216b25966536f5"
+      }
+    },
+    {
+      "attempt": "r8",
+      "elapsed_seconds": 1448.5593690872192,
+      "setup_seconds": 611.6671230792999,
+      "input_tokens": 3933680,
+      "cached_input_tokens": 3816448,
+      "output_tokens": 26227,
+      "reasoning_output_tokens": 5324,
+      "usage_complete": true,
+      "summary_source": {
+        "local_path": "tmp/fg1-pass-result-r8-20261203/SUMMARY.json",
+        "sha256": "ec2e1c16b4ce43b6529d055f7b982827351d324013eb1c096dfdc735f4e4cf38"
+      },
+      "usage_source": {
+        "local_path": "tmp/fg1-pass-result-r8-20261203/USAGE.json",
+        "sha256": "07bbb0dc0cf8b9ba286b538938b4f37de480df32d63b963c41ff57c37aa1ed2e"
+      }
+    },
+    {
+      "attempt": "r9",
+      "elapsed_seconds": 5699.274791240692,
+      "setup_seconds": 608.6696000099182,
+      "input_tokens": 37690125,
+      "cached_input_tokens": 36858624,
+      "output_tokens": 113178,
+      "reasoning_output_tokens": 39404,
+      "usage_complete": true,
+      "summary_source": {
+        "local_path": "tmp/fg1-pass-result-r9-20261203/SUMMARY.json",
+        "sha256": "ce12be9a4e0369a0107722fa16dd767a67bcab56a9652b6f1c0a0cff17ffca9b"
+      },
+      "usage_source": {
+        "local_path": "tmp/fg1-pass-result-r9-20261203/USAGE.json",
+        "sha256": "2f2a52c193661c55e98bf5b518e9f931ad369357f517d1132994c51c2e593d78"
+      }
+    },
+    {
+      "attempt": "r10",
+      "elapsed_seconds": 1216.7515478134155,
+      "setup_seconds": 670.6124889850616,
+      "input_tokens": 6935751,
+      "cached_input_tokens": 6729088,
+      "output_tokens": 10411,
+      "reasoning_output_tokens": 5916,
+      "usage_complete": true,
+      "summary_source": {
+        "local_path": "tmp/fg1-r10-result-20261204/SUMMARY.json",
+        "sha256": "92e559ca09e2a9b976f5a491355f65ff4f8b39246080c49ad6eebaa1f3c5273b"
+      },
+      "usage_source": {
+        "local_path": "tmp/fg1-r10-result-20261204/SUMMARY.json",
+        "sha256": "92e559ca09e2a9b976f5a491355f65ff4f8b39246080c49ad6eebaa1f3c5273b"
+      }
+    }
+  ],
+  "live_totals": {
+    "elapsed_seconds": 9711.212899208069,
+    "setup_seconds": 3080.785374879837,
+    "input_tokens": 48672021,
+    "cached_input_tokens": 47491200,
+    "output_tokens": 150769,
+    "reasoning_output_tokens": 50974,
+    "uncached_input_tokens": 1180821,
+    "cached_fraction": 0.975739223978392,
+    "setup_fraction": 0.31724002005260016
+  },
+  "usage_limits": [
+    "r7 was interrupted; its last retained cumulative counter is not a final usage statement.",
+    "Reasoning tokens are included in output, not additional to it.",
+    "Accumulated request tokens are not simultaneous context occupancy or billing.",
+    "Development-session usage and active effort are not in these totals."
+  ],
+  "capacity_reconciliation": {
+    "original_full_workload": {
+      "lifecycle_tokens_through_validation_response": 131956,
+      "lifecycle_reserve_tokens": 48000,
+      "non_admitting_continuation": true,
+      "validation_passed": false
+    },
+    "hypothetical_zero_batch_request": {
+      "lifecycle_tokens_through_preview": 82278,
+      "unchanged_context_estimate": 232499,
+      "removed_reserve": 48000,
+      "resulting_estimate_before_margin": 266777,
+      "configured_window": 258400,
+      "qualification": "Fails unchanged accounting even before adding margin; not a bound on every encoding or model configuration."
+    },
+    "grouped_first_guard_stop": {
+      "charged_tokens": 61259,
+      "allowance_tokens": 59028,
+      "excess_percent": 3.7795622416480312,
+      "later_work_unmeasured": true
+    },
+    "smaller_initial_complete": {
+      "charged_tokens": 57118,
+      "allowance_tokens": 67828,
+      "scripted": true
+    },
+    "smaller_rework_initial_startup_stop": {
+      "startup_tokens": 83235,
+      "startup_allocation": 82500,
+      "excess_percent": 0.8909090909090909,
+      "qualification": "Separate startup suballocation failure, not proof of full-window exhaustion."
+    },
+    "smaller_rework_after_startup_policy_change": {
+      "charged_tokens": 55192,
+      "allowance_tokens": 52146,
+      "excess_percent": 5.841291757757067,
+      "later_work_unmeasured": true
+    },
+    "prompt_and_status_growth": {
+      "old_startup_tokens": 81444,
+      "prompt_and_message_growth_tokens": 541,
+      "status_correction_tokens": 384,
+      "new_startup_tokens": 82369,
+      "startup_allocation_before_owner_change": 82000,
+      "excess_tokens": 369,
+      "qualification": "The prompt alone did not cause the 369-token overrun; the status correction contributed."
+    }
+  },
+  "participant_estimates_not_recounted": {
+    "reported_by": "Claude independent draft",
+    "owner_interventions": {
+      "live_grants": 5,
+      "logins_approx": 10,
+      "decisions_approx": 15,
+      "relayed_review_handoffs_approx": 35
+    },
+    "storage": {
+      "selected_folders": 45,
+      "reported_logical_gib_approx": 6.5,
+      "qualification": "Snapshot reported by Claude; APFS sharing and removals prevent inference of physical peak or exclusive attribution."
+    }
+  },
+  "reconciliation": [
+    "Date-count difference is inclusive dates versus elapsed date difference.",
+    "All capacity conclusions are restricted to the frozen workloads and policies; the configured window is not claimed as a model maximum.",
+    "Later failures are not uniformly 2-6 percent: the smaller startup suballocation miss was about 0.9 percent and is distinguished from lifecycle exhaustion.",
+    "Narrow stop checkpoints did occur, including the grouped early stop. The shared criticism is late strategic reassessment, not absence of all checkpoints.",
+    "Whole-path rehearsal is recommended before pilots and after relevant changes; existing unchanged evidence should be reused, not every suite repeated every round.",
+    "Compaction-in-context retirement concerns the evidence authority design; no live compaction was exercised in the five attempts.",
+    "Detection-only enforcement is an alternative raised by Claude, not an owner-approved replacement for prevention."
+  ],
+  "authority": {
+    "prevention_requirement_provenance": {
+      "source": "Owner message to Codex titled Direction: structured writes, ad hoc reads, December 5, 2026; Target design, Enforcement, not trust.",
+      "quote": "Enforcement, not trust: the agent's filesystem is read-only in both clients, and the service is the only writer. Prove this on the real launch path with a control: a direct write must be denied.",
+      "qualification": "This establishes the owner's explicit adoption in the scope brief, not authorship of the original suggestion or authorization to implement or run native tests."
+    },
+    "implementation_authorized": false,
+    "native_tests_authorized": false,
+    "current_proposed_hard_stop_hours": 32,
+    "hybrid_revision_3_confirmed_by_claude_in_owner_message": true,
+    "projects_rebase_authorized": false
+  }
+}
