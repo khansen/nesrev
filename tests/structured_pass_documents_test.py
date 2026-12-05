@@ -29,6 +29,30 @@ def operations(scorecard=SCORECARD,deferrals=DEFERRALS):
 
 
 class MixedDocuments(unittest.TestCase):
+    def test_inventory_refresh_precedes_naming_check_without_masking_failure(self):
+        from structured_pass import verification_policy
+        ops=operations();draft=mixed.prepare(SCORECARD,DEFERRALS,ops,'2')['data']
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);project=root/'projects/sample'
+            (project/mixed.SCORECARD).parent.mkdir(parents=True)
+            (project/mixed.DEFERRALS).parent.mkdir(parents=True,exist_ok=True)
+            (project/mixed.SCORECARD).write_bytes(draft)
+            (project/mixed.DEFERRALS).write_bytes(DEFERRALS)
+            (root/'scripts').mkdir()
+            (root/'Makefile').write_text('project-inventory:\n\t@touch inventory-ready\n')
+            env={'PATH':'/usr/bin:/bin','HOME':str(root),'TMPDIR':str(root),
+                 'LC_ALL':'C','LANG':'C','XASM_BIN':'/unused-fixture-producer'}
+            def verifier(*args):
+                self.assertTrue((root/'inventory-ready').exists(),
+                                'The naming precheck must not read stale generated locations.')
+                return {'target':'project-verify','exit_code':7}
+            with patch.object(verification_policy,'run',side_effect=verifier) as check:
+                result=mixed.run_closeout(root,'projects/sample','sample',ops,'2',root,env,
+                                          root/'scripts',verification={'fixture':True})
+                check.assert_called_once()
+            self.assertEqual(result[0]['exit_code'],7)
+            self.assertEqual((project/mixed.SCORECARD).read_bytes(),draft)
+
     def test_service_prepared_draft_with_wrapper_results_still_stops(self):
         ops=operations()
         data=mixed.prepare(SCORECARD,DEFERRALS,ops,'2')['data']

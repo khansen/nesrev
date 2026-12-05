@@ -211,14 +211,27 @@ def run_closeout(checkout, project, slug, operations, pass_id, folder, env, scri
                               for entry in closeout['deferrals'])})
     mode = 'strict'
     verification_evidence = None
+    inventory_refresh = None
+    hashes=bundle_hashes(scripts)
     if verification is not None:
         from . import verification_policy
+        # The naming eligibility precheck runs before the closeout wrapper.
+        # Refresh line-based inventories first, as the wrapper itself does.
+        started=time.monotonic();log=folder/'project-inventory.log'
+        with log.open('wb') as stream:
+            refreshed=subprocess.run(['make','project-inventory','PROJECT='+slug],
+                cwd=checkout,env=env,stdout=stream,stderr=subprocess.STDOUT)
+        inventory_refresh={'target':'project-inventory','exit_code':refreshed.returncode,
+            'seconds':time.monotonic()-started,'log_sha256':sha(log.read_bytes()),'environment':dict(env)}
+        require(hashes==bundle_hashes(scripts),'CLOSEOUT_TOOLING_CHANGED')
+        if refreshed.returncode:return [inventory_refresh]
         check = verification_policy.run(checkout, slug, folder, env, verification)
+        check['inventory_refresh']=inventory_refresh
         if check['exit_code'] != 0:
             return [check]
         verification_evidence = check['verification']
         mode = 'relaxed' if verification_evidence['mode'] == 'naming-only' else 'strict'
-    hashes=bundle_hashes(scripts);started=time.monotonic();log=folder/'project-pass-closeout.log'
+    started=time.monotonic();log=folder/'project-pass-closeout.log'
     with log.open('wb') as stream:
         result=subprocess.run(['/bin/bash',str(scripts/'project_pass_closeout.sh'),slug,pass_id,mode],
                               cwd=checkout,env=trusted,stdout=stream,stderr=subprocess.STDOUT)
@@ -227,6 +240,7 @@ def run_closeout(checkout, project, slug, operations, pass_id, folder, env, scri
     require(hashes==bundle_hashes(scripts),'CLOSEOUT_TOOLING_CHANGED')
     if verification_evidence is not None:
         gate['verification'] = verification_evidence
+        gate['inventory_refresh'] = inventory_refresh
     if result.returncode:return [gate]
     actual_rows=Scorecard(scorecard.read_bytes()).rows
     require(set(actual_rows)==set(draft_rows) and all(actual_rows[pid]==row
