@@ -145,6 +145,56 @@ class HybridTests(unittest.TestCase):
         broken[0]['citations'] = ['0'*64]
         self.unchanged_refusal(broken, 'FACT_MISSING')
 
+    def test_each_citation_requires_its_own_subject(self):
+        operations = self.whole_batch()
+        unrelated = self.fact('ram', 300)['fact_id']
+        checked = 0
+        for index, operation in enumerate(operations):
+            for position in range(len(operation.get('citations', []))):
+                with self.subTest(kind=operation['kind'], index=index, citation=position):
+                    broken = copy.deepcopy(operations)
+                    broken[index]['citations'][position] = unrelated
+                    expected = 'FACT_MISSING' if operation.get('claims') else 'FACT_SUBJECT_MISMATCH'
+                    self.unchanged_refusal(broken, expected)
+                    checked += 1
+        self.assertEqual(checked, 15)
+        self.assertIn('preview_digest', self.wire.ok('preview', generation=self.g, operations=operations))
+
+    def test_prose_requires_a_citation_without_an_explicit_claim(self):
+        operations = self.whole_batch()
+        prose = next(op for op in operations if op['kind'] == 'document_patch')
+        prose.pop('claims')
+        cited = copy.deepcopy(operations)
+        prose['citations'] = []
+        self.unchanged_refusal(operations, 'FACT_MISSING')
+        self.assertIn('preview_digest', self.wire.ok('preview', generation=self.g, operations=cited))
+
+    def test_data_inventory_requires_a_current_label(self):
+        operations = self.whole_batch()
+        for index, operation in enumerate(operations):
+            if operation['kind'] not in ('extent_rows', 'blob_rows'):
+                continue
+            with self.subTest(kind=operation['kind']):
+                broken = copy.deepcopy(operations)
+                change = broken[index]['changes'][0]
+                change['key'] = change['row']['label'] = 'NoCurrentDataLabel'
+                self.unchanged_refusal(broken, 'FACT_SUBJECT_MISMATCH')
+        self.assertIn('preview_digest', self.wire.ok('preview', generation=self.g, operations=operations))
+
+    def test_delete_requires_the_selected_declarations_reference_set(self):
+        symbol = self.wire.ok('navigate', generation=self.g, view='symbols', contains='Padding')['records'][0]
+        record = self.fact('record', symbol['record_id'])['records'][0]
+        references = self.fact('references', symbol['record_id'])
+        self.assertEqual(references['count'], 0)
+        operation = {'kind':'delete_declaration', 'declaration_id':symbol['record_id'],
+                     'preimage':record['preimage_sha256'], 'reason':'Remove an unused fixture boundary',
+                     'citations':[references['fact_id']]}
+        operations = [operation, *self.closeout()]
+        unrelated = self.fact('ram', 300)['fact_id']
+        broken = copy.deepcopy(operations); broken[0]['citations'] = [unrelated]
+        self.unchanged_refusal(broken, 'FACT_SUBJECT_MISMATCH')
+        self.assertIn('preview_digest', self.wire.ok('preview', generation=self.g, operations=operations))
+
     def test_shared_refusal_diagnostic_survives_the_socket_bridge(self):
         self.wire = self.socket_wire('implementer')
         operations = self.rename()
