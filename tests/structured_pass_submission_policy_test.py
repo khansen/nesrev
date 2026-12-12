@@ -22,7 +22,8 @@ MODULES=('investigation','investigation_service','investigation_workflow','sourc
     'structured_handoff','learning','launcher','service','model','producer','current_project',
     'publication','window_coverage','durable_artifact','wire_schema','gate_environment','paging','bridge',
     'retained_service','evidence_views','review_pages','search','navigation','ram_evidence',
-    'declared_inputs','analogue_inputs','verification_policy','ownership','edit_records','input_delivery')
+    'declared_inputs','analogue_inputs','verification_policy','ownership','edit_records','input_delivery',
+    'hybrid_facts','hybrid_service','hybrid_interface','hybrid_jobs')
 POLICY=ROOT/'docs/structured-pass/SUBMISSION_REFUSALS.json'
 FALLBACK_CODES={'INTERNAL_SERVICE_ERROR'}
 
@@ -49,6 +50,7 @@ def terminal_sites(sources):
                     expr=node.args[1] if len(node.args)>1 else next((k.value for k in node.keywords if k.arg=='code'),None)
                     if expr is None and name in defaults:codes=[defaults[name]]
                 elif name in ('ValueError','ServiceError','ProducerRejected') and node.args:expr=node.args[0]
+                elif name=='refuse' and len(node.args)>1:expr=node.args[1]
                 else:expr=None
                 if expr is not None:
                     codes=[n.value for n in ast.walk(expr) if isinstance(n,ast.Constant)
@@ -84,6 +86,8 @@ class SubmissionPolicyTests(unittest.TestCase):
         actual={profile:operation_contract.offered(role,mode) for profile,role,mode in (
             ('investigator','implementer','investigation'),('editor','implementer','corridor'),
             ('reviewer','reviewer','corridor'))}
+        from structured_pass.hybrid_interface import offered
+        actual.update({f'hybrid-{role}':offered(role) for role in ('implementer','reviewer')})
         self.assertEqual(actual,self.policy['offered_operations'])
         self.assertTrue({m.__name__.split('.')[-1] for m in edit_contract.owners()}<=set(MODULES))
         for category,rule in self.policy['delivered_rules'].items():

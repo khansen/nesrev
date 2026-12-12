@@ -7,6 +7,7 @@ from . import edit_contract as contract
 
 OPERATION_SCHEMAS={
     'document_write':contract.fields('kind path preimage reason text', fields='document_fields'),
+    'document_patch':contract.fields('kind path preimage reason start end range_preimage text', fields='document_fields'),
     'document_delete':contract.fields('kind path preimage reason', fields='document_fields')}
 KINDS=frozenset(OPERATION_SCHEMAS)
 REFERENCE_TYPES={'document_fields':{
@@ -14,6 +15,10 @@ REFERENCE_TYPES={'document_fields':{
     'preimage':{'source':'document.preimage; null only when document.exists is false'},
     'reason':{'authored':'nonempty rationale, at most 2000 characters'},
     'text':{'authored':'complete UTF-8 Markdown, at most 262144 bytes, no NUL'},
+    'start':{'source':'document_slice.start, zero-based line index'},
+    'end':{'source':'document_slice.end, exclusive line index'},
+    'range_preimage':{'source':'document_slice.range_preimage'},
+    'document_patch':{'constraint':'text replaces only [start,end); the 262144-byte limit applies to replacement text, not the unchanged document'},
     'document_delete':{'constraint':'existing noncanonical document only'}}}
 ERRORS=frozenset('''DOCUMENT_PATH_FORBIDDEN DOCUMENT_PREIMAGE_MISMATCH
     DOCUMENT_SCHEMA DOCUMENT_NOT_FOUND DOCUMENT_DUPLICATE_OPERATION
@@ -57,8 +62,13 @@ def selected(operations,project,source,ownership):
             require(spellings.setdefault(key,prefix)==prefix,'DOCUMENT_PATH_CASE_MISMATCH')
         require(isinstance(op['reason'],str) and bool(op['reason'].strip()) and len(op['reason'])<=2000,'DOCUMENT_SCHEMA')
         require(op['preimage'] is None or isinstance(op['preimage'],str) and re.fullmatch('[0-9a-f]{64}',op['preimage']), 'DOCUMENT_SCHEMA')
-        if op['kind']=='document_write':
+        if op['kind'] in ('document_write','document_patch'):
             require(isinstance(op['text'],str) and '\x00' not in op['text'] and len(op['text'].encode())<=262144,'DOCUMENT_SCHEMA')
+            if op['kind']=='document_patch':
+                contract.value(type(op['start']) is int and type(op['end']) is int and 0<=op['start']<=op['end'],
+                    'operations[].start/end',{'rule':'zero-based, end-exclusive line range'},'DOCUMENT_SCHEMA')
+                contract.value(isinstance(op['range_preimage'],str) and re.fullmatch('[0-9a-f]{64}',op['range_preimage']) is not None,
+                    'operations[].range_preimage',REFERENCE_TYPES['document_fields']['range_preimage'],'DOCUMENT_SCHEMA')
         else:
             relative=op['path'][len(project):].casefold()
             require(relative not in CANONICAL and not PurePosixPath(relative).name.endswith('_dx_systems.md'),
@@ -101,6 +111,14 @@ def prepare(checkout,manifest,operations,project,source,ownership):
         contract.value(sha(before)==op['preimage'],'operations[].preimage',
             REFERENCE_TYPES['document_fields']['preimage'],'DOCUMENT_PREIMAGE_MISMATCH')
         after=op.get('text').encode() if op['kind']=='document_write' else None
+        if op['kind']=='document_patch':
+            contract.value(before is not None,'operations[].path',{'rule':'patch requires an existing document'},'DOCUMENT_NOT_FOUND')
+            lines=before.decode().splitlines(keepends=True)
+            start,end=op['start'],op['end']
+            contract.value(end<=len(lines),'operations[].end',{'maximum':len(lines)},'DOCUMENT_SCHEMA')
+            contract.value(sha(''.join(lines[start:end]).encode())==op['range_preimage'],
+                'operations[].range_preimage',REFERENCE_TYPES['document_fields']['range_preimage'],'DOCUMENT_PREIMAGE_MISMATCH')
+            after=(''.join(lines[:start])+op['text']+''.join(lines[end:])).encode()
         result.append({'path':op['path'],'before':before,'after':after,'reason':op['reason']})
     return result
 

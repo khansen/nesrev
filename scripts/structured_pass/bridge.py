@@ -25,6 +25,9 @@ def hook(policy):
 
 
 def tool_listing(role,profile='corridor'):
+    if profile == 'hybrid':
+        from .hybrid_interface import listing
+        return listing(role)
     operations=contract.offered(role,profile)
     if profile=='investigation':
         return {'tools':[{'name':'operation','description':
@@ -39,14 +42,17 @@ def tool_listing(role,profile='corridor'):
             'arguments':{'type':'object','description':contract.describe(operations,role,profile)}},'required':['operation','arguments'],'additionalProperties':False}}]}
 
 
-def mcp(root,role,profile='corridor',input_stream=None,output_stream=None):
+def mcp(root,role,profile='corridor',input_stream=None,output_stream=None,*,instance=None):
     from .launcher import Corridor
     from .retained_service import RetainedReviewService
     service.schema({'role':role},('role',))
-    if role not in ('implementer','reviewer') or profile not in ('corridor','retained','investigation') or (profile=='investigation' and role!='implementer'):
+    if role not in ('implementer','reviewer') or profile not in ('corridor','retained','investigation','hybrid') or (profile=='investigation' and role!='implementer'):
         raise ValueError('REQUEST_SCHEMA')
     from .investigation_service import Session
-    instance=(Session if profile=='investigation' else Corridor if profile=='corridor' else RetainedReviewService)(root)
+    if instance is None:
+        instance=(Session if profile=='investigation' else Corridor if profile in ('corridor','hybrid') else RetainedReviewService)(root)
+    if profile == 'hybrid' and instance.config.get('interface') != 'hybrid-v1':
+        raise ValueError('CORRIDOR_CONFIG_CHANGED')
     for line in input_stream or sys.stdin:
         identifier=None;operation=None;image_result=None;request_arguments=None
         try:
@@ -75,7 +81,10 @@ def mcp(root,role,profile='corridor',input_stream=None,output_stream=None):
                         operation=args['operation']
                         request_arguments=args['arguments']
                         candidate=args['arguments'].get('cid')
-                        contract.request_arguments(operation,request_arguments,role,profile)
+                        if profile == 'hybrid':
+                            from .hybrid_interface import request
+                            request(operation,request_arguments,role)
+                        else:contract.request_arguments(operation,request_arguments,role,profile)
                         answer=instance.dispatch(args['operation'],args['arguments'],role)
                         if isinstance(answer,declared_inputs.ImageResult):
                             if (role,profile,operation)!=('implementer','corridor','input'):raise ValueError('REQUEST_SCHEMA')
@@ -97,24 +106,26 @@ def mcp(root,role,profile='corridor',input_stream=None,output_stream=None):
                     if isinstance(error,(service.ServiceError,contract.RequestError)):
                         value['details']=error.details
                         if code=='RESPONSE_TOO_LARGE' and operation=='review':value.update(review_pages.continuation(error.details))
-                    if code=='REQUEST_SCHEMA' and operation in (contract.investigating() if profile=='investigation' else contract.corridor() if profile=='corridor' else contract.retained()):
+                    if profile != 'hybrid' and code=='REQUEST_SCHEMA' and operation in (contract.investigating() if profile=='investigation' else contract.corridor() if profile=='corridor' else contract.retained()):
                         value['expected_arguments']=contract.entry(operation,role,profile)
                     if code=='UNKNOWN_OPERATION':
-                        value['details']={'field':'operation','accepted_values':contract.offered(role,profile)}
+                        value['details']={'field':'operation','accepted_values':list(tool_listing(role,profile)['tools'][0]['inputSchema']['properties']['operation']['enum'])}
                     value={**error_policy.describe(code,correction=value.get('action'),
                         request_error=isinstance(error,contract.RequestError)),**value}
                     if value['error_class']=='correctable':
-                        value['reference']={'operation':'input','input_id':'operation-reference',
+                        value['reference']=({'operation':'contract'} if profile == 'hybrid' else {'operation':'input','input_id':'operation-reference',
                             'section':operation if operation in contract.offered(role,profile) else 'arguments'}
+                        )
                         if 'details' not in value:
                             value['details']=error_policy.diagnostics(code,operation,role,profile)
                     try:value.update(instance.error_context(candidate))
                     except Exception:pass
                     response={'result':{'isError':True,'content':[{'type':'text','text':json.dumps(value)}]}}
-        emit(instance,identifier,response,output_stream or sys.stdout,operation,image_result,request_arguments)
+        emit(instance,identifier,response,output_stream or sys.stdout,operation,image_result,request_arguments,
+             question_limits=profile != 'hybrid')
 
 
-def emit(instance,identifier,response,output,operation=None,image_result=None,request_arguments=None):
+def emit(instance,identifier,response,output,operation=None,image_result=None,request_arguments=None,*,question_limits=True):
     def encode(value, ident=identifier):
         # Count the delivered envelope, including this counter and JSON escaping.
         # This is an observable per-response measure, not a session budget ledger.
@@ -123,7 +134,8 @@ def emit(instance,identifier,response,output,operation=None,image_result=None,re
             if len(content)==1 and content[0].get('type')=='text':
                 answer=json.loads(content[0]['text'])
                 if isinstance(answer,dict):
-                    answer['volume']={'response_bytes':0,'question_limit_bytes':contract.QUESTION_BYTES}
+                    answer['volume']={'response_bytes':0}
+                    if question_limits:answer['volume']['question_limit_bytes']=contract.QUESTION_BYTES
                     while True:
                         content[0]['text']=json.dumps(answer)
                         encoded=json.dumps({'jsonrpc':'2.0','id':ident,**value})
