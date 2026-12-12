@@ -405,6 +405,8 @@ class HybridTests(unittest.TestCase):
         closed = self.wire.ok('closeout')
         # This is the disposable fixture repository, never the owner checkout.
         fixture.git(self.root/'repo','checkout','-qb','projects')
+        fixture.git(self.root/'repo','config','user.name','Fixture')
+        fixture.git(self.root/'repo','config','user.email','fixture@example.invalid')
         result = application.apply(self.controller.root,self.root/'repo',commit=True)
         self.assertEqual(result['status'],'committed')
         self.assertNotEqual(first['generation'],second['generation'])
