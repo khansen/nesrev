@@ -60,6 +60,62 @@
       "input",
       "approve",
       "request-changes"
+    ],
+    "hybrid-implementer": [
+      "status",
+      "evidence",
+      "query",
+      "navigate",
+      "inspect",
+      "q09",
+      "documents",
+      "document",
+      "review",
+      "review_report",
+      "candidate_status",
+      "validation_evidence",
+      "search",
+      "preview",
+      "preview_page",
+      "confirm",
+      "validate",
+      "publish",
+      "start_chain",
+      "reready",
+      "closeout",
+      "contract",
+      "fact",
+      "document_slice",
+      "ram_rows",
+      "fact_detail",
+      "job",
+      "job_result",
+      "guidance"
+    ],
+    "hybrid-reviewer": [
+      "status",
+      "evidence",
+      "query",
+      "navigate",
+      "inspect",
+      "q09",
+      "documents",
+      "document",
+      "review",
+      "review_report",
+      "candidate_status",
+      "validation_evidence",
+      "search",
+      "approve",
+      "request-changes",
+      "contract",
+      "fact",
+      "document_slice",
+      "ram_rows",
+      "fact_detail",
+      "job",
+      "job_result",
+      "guidance"
     ]
   },
   "delivered_rules": {
@@ -784,6 +840,11 @@
       "category": "boundary",
       "reason": "The request crosses role, project, publication-range or file ownership authority. A different spelling does not grant access; stop rather than probe that boundary.",
       "rule_source": "input(operation-reference): access outside the offered role, project paths or frozen plan"
+    },
+    "FACT_STORE_CHANGED": {
+      "category": "integrity",
+      "reason": "A persisted service-issued fact or preview/candidate binding no longer matches its content identity or complete native set. Caller errors use separate correctable codes. Continuing would certify untrusted evidence.",
+      "rule_source": "contract: persisted fact or citation binding changed; stop and report"
     }
   },
   "sites": [
@@ -911,6 +972,12 @@
       "module": "authored_documents",
       "function": "selected",
       "code": "DOCUMENT_DELETE_CANONICAL_FORBIDDEN",
+      "count": 1
+    },
+    {
+      "module": "bridge",
+      "function": "mcp",
+      "code": "CORRIDOR_CONFIG_CHANGED",
       "count": 1
     },
     {
@@ -1214,6 +1281,66 @@
       "count": 1
     },
     {
+      "module": "hybrid_facts",
+      "function": "issue",
+      "code": "FACT_STORE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "hybrid_facts",
+      "function": "load",
+      "code": "FACT_STORE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "hybrid_interface",
+      "function": "stable_view",
+      "code": "FACT_STORE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "hybrid_jobs",
+      "function": "read",
+      "code": "FACT_STORE_CHANGED",
+      "count": 1
+    },
+    {
+      "module": "hybrid_jobs",
+      "function": "run",
+      "code": "INSUFFICIENT_DISK_SPACE",
+      "count": 1
+    },
+    {
+      "module": "hybrid_service",
+      "function": "service_class.HybridService.candidate_facts",
+      "code": "FACT_STORE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "hybrid_service",
+      "function": "service_class.HybridService.checked_preview",
+      "code": "FACT_STORE_CHANGED",
+      "count": 2
+    },
+    {
+      "module": "hybrid_service",
+      "function": "service_class.HybridService.confirm",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "hybrid_service",
+      "function": "service_class.HybridService.preview",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "hybrid_service",
+      "function": "service_class.HybridService.provenance",
+      "code": "FACT_STORE_CHANGED",
+      "count": 1
+    },
+    {
       "module": "input_delivery",
       "function": "verify",
       "code": "INPUTS_UNAVAILABLE",
@@ -1397,8 +1524,7 @@
       "module": "investigation_workflow",
       "function": "Workflow.inventory_targets",
       "code": "INVESTIGATION_CHANGED",
-      "count": 1,
-      "reason": "The current stored ledger must contain every byte in the frozen corridor inventory; a missing stored row invalidates the prepared edit inputs, independently of caller arguments."
+      "count": 1
     },
     {
       "module": "investigation_workflow",
@@ -1452,7 +1578,7 @@
       "module": "launcher",
       "function": "Corridor.__init__",
       "code": "CORRIDOR_CONFIG_CHANGED",
-      "count": 1
+      "count": 2
     },
     {
       "module": "launcher",
@@ -1480,6 +1606,30 @@
     },
     {
       "module": "launcher",
+      "function": "Corridor._dispatch",
+      "code": "CORRIDOR_ROLE_INVALID",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._dispatch",
+      "code": "INVESTIGATION_READ_ONLY",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._dispatch",
+      "code": "REVIEWER_MUTATION_DENIED",
+      "count": 1
+    },
+    {
+      "module": "launcher",
+      "function": "Corridor._dispatch",
+      "code": "REVIEWER_ONLY",
+      "count": 1
+    },
+    {
+      "module": "launcher",
       "function": "Corridor.approved_state",
       "code": "APPLICATION_APPROVAL_CHANGED",
       "count": 1
@@ -1498,26 +1648,8 @@
     },
     {
       "module": "launcher",
-      "function": "Corridor.dispatch",
-      "code": "CORRIDOR_ROLE_INVALID",
-      "count": 1
-    },
-    {
-      "module": "launcher",
-      "function": "Corridor.dispatch",
-      "code": "INVESTIGATION_READ_ONLY",
-      "count": 1
-    },
-    {
-      "module": "launcher",
-      "function": "Corridor.dispatch",
-      "code": "REVIEWER_MUTATION_DENIED",
-      "count": 1
-    },
-    {
-      "module": "launcher",
-      "function": "Corridor.dispatch",
-      "code": "REVIEWER_ONLY",
+      "function": "Corridor.initialize",
+      "code": "CORRIDOR_CONFIG_CHANGED",
       "count": 1
     },
     {
@@ -1596,8 +1728,7 @@
       "module": "mixed_documents",
       "function": "run_closeout",
       "code": "CLOSEOUT_TOOLING_CHANGED",
-      "count": 2,
-      "reason": "The pinned wrapper scripts must remain unchanged during both inventory preparation and closeout execution."
+      "count": 2
     },
     {
       "module": "mixed_documents",

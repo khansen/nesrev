@@ -50,17 +50,25 @@ class Corridor:
         if 'project_profile' in self.config:
             from .current_project import service_class
             editor_class=service_class(self.config['project_profile'],self.config['project_profile_sha256'])
+        if self.config.get('interface') == 'hybrid-v1':
+            from .hybrid_service import service_class
+            editor_class = service_class(editor_class)
+        require(self.config.get('interface') in (None, 'hybrid-v1'), 'CORRIDOR_CONFIG_CHANGED')
         self.editor=editor_class(self.root/'editor')
         self.review_sessions={}
 
     @classmethod
-    def initialize(cls,root,base,capture,store,*,run_id,objective,project_profile=None):
+    def initialize(cls,root,base,capture,store,*,run_id,objective,project_profile=None,interface=None):
         root=Path(root).resolve();root.mkdir(parents=True,exist_ok=False)
         require(project_profile is not None,'PROJECT_PROFILE_INVALID')
         editor_class=RenameService
         if project_profile is not None:
             from .current_project import service_class
             editor_class=service_class(project_profile)
+        require(interface in (None, 'hybrid-v1'), 'CORRIDOR_CONFIG_CHANGED')
+        if interface == 'hybrid-v1':
+            from .hybrid_service import service_class
+            editor_class = service_class(editor_class)
         editor=editor_class.initialize(root/'editor',base,capture,base,retention_root=store)
         require(isinstance(objective,str) and bool(objective.strip()),'REQUEST_SCHEMA')
         with editor.transaction(write=True):
@@ -76,6 +84,7 @@ class Corridor:
         config={'schema':'corridor-session-v1','run_id':run_id,'objective':objective,
                 'project':editor.slug,'pass_id':editor.document_pass_id(),'store':str(Path(store).resolve()),
                 'pass_start_generation':editor.state['pass_start_generation']}
+        if interface is not None:config['interface'] = interface
         if project_profile is not None:
             config.update(project_profile=str(Path(project_profile).resolve()),
                           project_profile_sha256=common.producer.sha(Path(project_profile)))
@@ -262,6 +271,12 @@ class Corridor:
         return answer
 
     def dispatch(self,operation,arguments,role):
+        if self.config.get('interface') == 'hybrid-v1':
+            from .hybrid_interface import dispatch
+            return dispatch(self, operation, arguments, role)
+        return self._dispatch(operation, arguments, role)
+
+    def _dispatch(self,operation,arguments,role):
         require(role in ('implementer','reviewer'),'CORRIDOR_ROLE_INVALID')
         require(isinstance(operation,str) and isinstance(arguments,dict),'REQUEST_SCHEMA')
         state=self.checked_editor()

@@ -322,7 +322,7 @@ thereafter the agents must yield at handoff so the receiving pane is idle.
 
 ### Structured-service evidence requests
 
-During a structured pass, each independent evidence question has ceilings of
+For legacy profiles, each independent evidence question has ceilings of
 **eight logical requests and 400 KiB (409,600 bytes) of text responses**.
 Continuation pages count as one logical request when only `offset` or the
 returned continuation token changes. Add every response's
