@@ -25,7 +25,7 @@ def git(repo,*args):
         '-c','user.name=Fixture','-c','user.email=fixture@example.invalid',*args],text=True).strip()
 
 
-def prepare(root, *, uses=1, declarations=1, notes='# Notes\n\nSynthetic project.\n', gate_extra="",raw_ram=None, declared_setup=None):
+def prepare(root, *, uses=1, declarations=1, notes='# Notes\n\nSynthetic project.\n', gate_extra="",raw_ram=None, declared_setup=None,interface=None):
     root=Path(root);repo=root/'repo';repo.mkdir(parents=True)
     source,reference=fixture(root/'inputs',uses=uses,declarations=declarations)
     for path,original in ((SOURCE,source),(REFERENCE,reference)):
@@ -46,7 +46,7 @@ def prepare(root, *, uses=1, declarations=1, notes='# Notes\n\nSynthetic project
 set -euo pipefail
 python3 scripts/fixture_closeout.py "$1" "$2"
 ''')
-    (scripts/'fixture_closeout.py').write_text('''import os,sys
+    (scripts/'fixture_closeout.py').write_text('''import csv,hashlib,os,sys
 from pathlib import Path
 p=Path('projects')/sys.argv[1]/'docs/reverse_engineering/PROGRESS_SCORECARD.md'
 lines=p.read_text().splitlines(); fields=[v.strip() for v in lines[0].strip('|').split('|')]
@@ -59,6 +59,18 @@ for i,line in enumerate(lines[2:],2):
             elif key not in ('pass_id','focus','notes','raw_ptr_immediates_remaining'):row[key]='0'
         lines[i]='| '+' | '.join(row[k] for k in fields)+' |'
 p.write_text('\\n'.join(lines)+'\\n')
+if os.environ.get('DEFERRALS'):
+    target=p.parent/'inventory/deferrals.csv'
+    with target.open(newline='') as stream:
+        reader=csv.DictReader(stream);names=reader.fieldnames;existing=list(reader)
+    with target.open('a',newline='') as stream:
+        writer=csv.DictWriter(stream,fieldnames=names)
+        for entry in os.environ['DEFERRALS'].split('; '):
+            subject,revisit,kind=entry.split(' :: ')
+            row={'pass_id':sys.argv[2],'corridor':os.environ['FOCUS'],
+                 'subject':hashlib.sha256(subject.encode()).hexdigest()[:16],
+                 'kind':kind,'deferral':subject,'revisit_condition':revisit,'status':'open'}
+            if row not in existing:writer.writerow(row)
 ''')
     if gate_extra:
         with (scripts/'fixture_closeout.py').open('a') as stream:stream.write(gate_extra)
@@ -86,7 +98,7 @@ p.write_text('\\n'.join(lines)+'\\n')
     destination.mkdir(parents=True)
     for name in ('xasm','REBUILD-v2.json','source.tar.gz','local.patch'):shutil.copy2(toolchain/name,destination/name)
     return Corridor.initialize(root/'session',repo,root/'capture',store,run_id='sample-pass-1',
-        objective=profile['objective'],project_profile=root/'profile.json')
+        objective=profile['objective'],project_profile=root/'profile.json',interface=interface)
 
 
 def closeout_ops(controller,generation,notes='Synthetic lifecycle exercise.'):

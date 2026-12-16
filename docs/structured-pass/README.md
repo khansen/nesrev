@@ -1,5 +1,12 @@
 # Structured pass service
 
+The opt-in [hybrid interface](HYBRID.md) keeps structured-first reads and
+fact-cited typed writes while allowing raw reads and compaction. It retires
+context admission pricing and mandatory investigation handoffs for that profile.
+Its offline service tests do not qualify a native launcher or authorize a pilot.
+The admission and read-accounting documents below describe the retained legacy
+profiles unless they explicitly name `hybrid-v1`.
+
 This opt-in service lets an implementer and reviewer work with assembler records
 instead of opening assembly files. It is a migration of the exercised prototype
 to the published XORcyst source-model contract. The ordinary project commands

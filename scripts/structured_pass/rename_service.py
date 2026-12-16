@@ -123,7 +123,7 @@ def edits_for(model, operations, project):
     comment_map = {c['record_id']:c for c in comments(model)};seen=set()
     for op in operations:
         kind = op.get('kind')
-        if kind in ('rename','ledger_append') or kind in mixed.KINDS or kind in authored.KINDS or kind in source_edits.KINDS or kind in artifact_edits.KINDS:
+        if kind in ('rename','ledger_append','structured_facts') or kind in mixed.KINDS or kind in authored.KINDS or kind in source_edits.KINDS or kind in artifact_edits.KINDS:
             continue
         if kind=='comment_replace':
             edit_contract.check(op,OPERATION_SCHEMAS['comment_replace'],'REQUEST_SCHEMA')
@@ -258,6 +258,8 @@ class RenameService(common.Service):
     def plan(self, model, operations, test_rename=False):
         if not isinstance(operations,list) or not all(isinstance(op,dict) for op in operations):
             raise ValueError('REQUEST_SCHEMA')
+        if any(op.get('kind') == 'structured_facts' for op in operations):
+            raise ValueError('UNSUPPORTED_OPERATION')
         edits,data = edits_for(model,operations,self.project)
         ledger_operation(operations,self.project,model)
         mixed.document_operations(operations)
@@ -566,7 +568,7 @@ class RenameService(common.Service):
         paths=set(base['manifest'])
         paths.update(self.project+artifact_edits.PATHS[o['kind']] for o in artifact_edits.operations(operations))
         for op in authored.selected(operations,self.project,self.source,self.ownership):
-            if op['kind']=='document_write':paths.add(op['path'])
+            if op['kind'] in ('document_write','document_patch'):paths.add(op['path'])
             else:paths.remove(op['path'])
         return sorted(paths)
 
@@ -650,6 +652,15 @@ class RenameService(common.Service):
         items=[]
         edit_map=None
         for operation_index,op in enumerate(record['provenance']):
+            if op['kind'] == 'structured_facts':
+                from .hybrid_facts import summary
+                items.append({'kind':'structured_fact_review', 'base_generation':op['base_generation'],
+                              'claims':op['claims']})
+                for fact in op['facts']:
+                    items.append({'kind':'structured_fact_review', 'operation_indices':[
+                        row['operation_index'] for row in op['bindings'] if row['fact_id']==fact['fact_id']],
+                                  'fact':summary(fact)})
+                continue
             if op['kind'] in artifact_edits.KINDS:
                 path=self.project+artifact_edits.PATHS[op['kind']]
                 before=authored.read(old_record['checkout'],old_record['manifest'],path)
@@ -712,7 +723,7 @@ class RenameService(common.Service):
                     edits,_=edits_for(older,all_ops,self.project);position=translated(before['start'],edits,True)
                     after=next(c for c in comments(newer) if c['start']==position)
                     changes.append({'kind':'comment','before':before,'after':after,'reason':op['reason']})
-                elif op['kind'] in ('authored_ledger','source_change','artifact_change'):
+                elif op['kind'] in ('authored_ledger','source_change','artifact_change','structured_fact_review'):
                     changes.append(op)
                 elif op['kind'] in authored.KINDS:
                     before=authored.read(old_record['checkout'],old_record['manifest'],op['path'])

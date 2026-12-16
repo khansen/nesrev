@@ -10,6 +10,7 @@ TRANSIENT = frozenset('''
 REVIEW_RESTORE_IN_PROGRESS REVIEW_STATE_BUSY VALIDATION_IN_PROGRESS
 '''.split())
 CORRECTABLE = frozenset('''
+FACT_QUERY_INVALID FACT_MISSING FACT_STALE FACT_INCOMPLETE FACT_SUBJECT_MISMATCH
 ARTIFACT_EDIT_PREIMAGE ARTIFACT_EDIT_SCHEMA ARTIFACT_ROW_DUPLICATE ARTIFACT_ROW_INVALID
 CANDIDATE_NOT_AMENDABLE CANDIDATE_NOT_PUBLISHABLE CANDIDATE_NOT_VALIDATABLE
 CHAIN_REQUIRES_PUBLISHED_BASE CLOSEOUT_REQUIRED COMMENT_NOT_FOUND COMMENT_PREIMAGE_MISMATCH
@@ -32,6 +33,7 @@ UNKNOWN_RECORD UNSUPPORTED_EXPRESSION UNSUPPORTED_OPERATION WARNING_NOT_CURRENT
 WARNING_RATIONALE_REQUIRED
 '''.split())
 TERMINAL = frozenset('''
+FACT_STORE_CHANGED
 APPLICATION_APPROVAL_CHANGED APPLICATION_FRICTION_CHANGED APPLICATION_FRICTION_DIRTY
 ARTIFACT_BLOB_MISMATCH ARTIFACT_CAPTURE_MISMATCH ARTIFACT_EXPORT_FAILED ARTIFACT_FILE_MISMATCH
 ARTIFACT_LAYOUT_UNSUPPORTED ARTIFACT_MANIFEST_MISMATCH ARTIFACT_PATH_INVALID
@@ -85,6 +87,24 @@ def classify(code):
 
 
 def diagnostics(code, operation, role, profile):
+    if profile == 'hybrid':
+        from . import hybrid_interface, operation_contract as contract
+        if operation in hybrid_interface.EXTRA:
+            return {'field':'arguments', 'expected':contract.keys(hybrid_interface.EXTRA[operation]),
+                    'source':'contract; re-query current facts before correcting'}
+        if operation not in hybrid_interface.offered(role):
+            return {'field':'operation','accepted_values':hybrid_interface.offered(role)}
+        # Shared operations retain their diagnostics, but their reference is
+        # delivered on demand by contract rather than a startup input.
+        result = diagnostics(code, operation, role, 'corridor')
+        def reference(value):
+            if isinstance(value, str):
+                return value.replace('input(operation-reference).types.', 'contract(section=fields).types.').replace(
+                    'input(operation-reference)', 'contract').replace('operation-reference', 'contract')
+            if isinstance(value, list):return [reference(item) for item in value]
+            if isinstance(value, dict):return {key:reference(item) for key,item in value.items()}
+            return value
+        return reference(result)
     if code=='UNSUPPORTED_OPERATION':
         return {'field':'operations[].kind','source':'input(operation-reference).operations keys'}
     from . import operation_contract as contract

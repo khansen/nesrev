@@ -199,7 +199,7 @@ class RetainedReviewService(RenameService):
         if not record['provenance']:raise ValueError('MISSING_REVIEW_PROVENANCE')
         if self.config['profile'] in ('rename','source-v2'):
             require(all(isinstance(op,dict) and op.get('kind') in
-                        ({'rename','comment_replace','ledger_append','scorecard_update','closeout','document_write','document_delete'} | (source_edits.KINDS | artifact_edits.KINDS if self.config['profile']=='source-v2' else set()))
+                        ({'rename','comment_replace','ledger_append','scorecard_update','closeout','document_write','document_patch','document_delete','structured_facts'} | (source_edits.KINDS | artifact_edits.KINDS if self.config['profile']=='source-v2' else set()))
                         for op in record['provenance']),'INVALID_REVIEW_PROVENANCE')
             return RenameService.review(self,generation,base_generation,offset,limit)
         result=self.instruction_review(generation,base_generation,offset,limit)

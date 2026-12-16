@@ -24,7 +24,7 @@ def run(command, cwd, env, log):
     return record
 
 
-def prepare(repo, output, selection, executable, store):
+def prepare(repo, output, selection, executable, store, *, interface=None):
     common.schema(selection,('project','target','objective','why_now','boundaries','evidence','reference_scope','out_of_scope'),('authored_paths','analogue_models','declared_inputs'))
     producer.require(all(isinstance(v,str) and v.strip() for k,v in selection.items() if k not in ('authored_paths','analogue_models','declared_inputs')),'PROJECT_SELECTION_INVALID')
     slug=selection['project'];producer.require(re.fullmatch('[a-z0-9_]+',slug),'PROJECT_SELECTION_INVALID')
@@ -89,7 +89,7 @@ def prepare(repo, output, selection, executable, store):
     if input_hash is not None:profile['declared_inputs_sha256'] = input_hash
     common.write_json(root/'profile.json',profile)
     controller=Corridor.initialize(root/'session',checkout,root/'capture',store,
-        run_id=slug+'-structured-'+profile['pass_id'],objective=profile['objective'],project_profile=root/'profile.json')
+        run_id=slug+'-structured-'+profile['pass_id'],objective=profile['objective'],project_profile=root/'profile.json',interface=interface)
     report={'project':slug,'pass_id':profile['pass_id'],'base_commit':base,'generation':controller.editor.state['current'],
             'certification':certificate,'checks':checks,'preparation':preparation,'provider_requests':0,'authorized':False}
     common.write_json(root/'preparation.json',report)
@@ -99,8 +99,9 @@ def prepare(repo, output, selection, executable, store):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('repo','output','selection','producer','store'):parser.add_argument('--'+key,type=Path,required=True)
+    parser.add_argument('--interface',choices=('hybrid-v1',))
     args=parser.parse_args()
-    result=prepare(args.repo,args.output,json.loads(args.selection.read_text()),args.producer,args.store)
+    result=prepare(args.repo,args.output,json.loads(args.selection.read_text()),args.producer,args.store,interface=args.interface)
     print(json.dumps({k:result[k] for k in ('project','pass_id','generation','provider_requests','authorized')}))
 
 

@@ -32,6 +32,7 @@ def dispatch_fixture(role, profile):
         instance.config = {'profile': 'source-v2'}
     else:
         instance = Corridor.__new__(Corridor)
+        instance.config = {}
         instance.checked_editor = lambda: {}
         instance.ensure_handoff = lambda: 'ticket'
         instance.editor = RenameService.__new__(RenameService)
