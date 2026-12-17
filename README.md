@@ -123,7 +123,8 @@ refuses unrelated staged changes. Review drafts are written into the project's
 `tmp` folder before the handoff tool publishes them. Other commands can still
 need approval, including builds under Claude, installations, network access,
 and unusual Git operations. Only the owner may answer permission or trust
-prompts. Coordinators can relay requests.
+prompts. Coordinators can relay requests. The [manual Claude request log](agent_playbook/AGENT_PERMISSIONS.md#observing-permission-requests)
+records hook events without storing commands or answering prompts.
 Managed Claude roles retain project instructions, exclude user/local settings,
 guard project `.claude/` inputs against uncommitted changes, and require explicit
 model and effort choices; managed policy still applies. Codex's existing user

@@ -89,6 +89,67 @@ class PermissionTests(unittest.TestCase):
         for command in self.plan("codex", "codex").commands.values():
             self.assertIn(f"project_doc_max_bytes={instructions.stat().st_size}", command)
 
+    def test_manual_hooks_require_consent_and_preserve_grants(self):
+        self.assertNotIn(permissions.REQUEST_LOGGER, self.plan("codex", "codex").files)
+        for role in ("implementer", "reviewer"):
+            command = {role: ["claude", "--model", "example", "--effort", "high"]}
+            name = f"{permissions.DIRECTORY}/{role}.json"
+            manual = permissions.build_plan(self.root, "demo", command)
+            prior = permissions.build_plan(self.root, "demo", command, "dontAsk")
+            settings = json.loads(manual.files[name])
+            self.assertEqual(settings["permissions"], json.loads(prior.files[name])["permissions"])
+            self.assertEqual(set(settings["hooks"]), {"SessionStart", "PermissionRequest"})
+            for hooks in settings["hooks"].values():
+                self.assertEqual(shlex.split(hooks[0]["hooks"][0]["command"])[-1], role)
+
+        prior = self.plan()
+        del prior.files[permissions.REQUEST_LOGGER]
+        name = f"{permissions.DIRECTORY}/reviewer.json"
+        settings = json.loads(prior.files[name])
+        del settings["hooks"]
+        prior.files[name] = json.dumps(settings, indent=2) + "\n"
+        self.apply(prior)
+        logger = self.root / permissions.REQUEST_LOGGER
+        with self.assertRaisesRegex(review.UserError, "declined"):
+            self.apply(self.plan(), "no")
+        self.assertFalse(logger.exists())
+        self.assertEqual((self.root / name).read_text(), prior.files[name])
+        self.assertEqual(self.apply(self.plan()).call_count, 1)
+        self.assertEqual(self.apply(self.plan()).call_count, 0)
+        logger.write_text("changed")
+        with self.assertRaisesRegex(review.UserError, "unowned or edited"):
+            self.apply(self.plan())
+
+    def test_request_log_refuses_bad_inputs_and_aliased_destinations(self):
+        plan = self.plan()
+        self.apply(plan)
+        settings = json.loads(plan.files[f"{permissions.DIRECTORY}/reviewer.json"])
+        hook = settings["hooks"]["PermissionRequest"][0]["hooks"][0]
+        logs = self.root / ".agents/logs"
+        folder = logs / "tmux-test"
+        folder.mkdir(mode=0o700, parents=True)
+        target = folder / "permission-requests.jsonl"
+        event = '{"hook_event_name":"PermissionRequest","tool_name":"Read"}'
+
+        def refused(payload=event, run=folder.name):
+            p = subprocess.run(shlex.split(hook["command"]), env={"NESREV_REVIEW_RUN": run},
+                               input=payload, text=True, capture_output=True, timeout=3)
+            self.assertEqual((p.returncode, p.stdout, p.stderr), (1, "", "NESrev request log incomplete\n"))
+
+        refused("private malformed input")
+        refused('{"hook_event_name":"PreToolUse"}')
+        refused(run="../tmux-test")
+        self.assertFalse(target.exists())
+        outside = self.root / "unrelated"
+        outside.write_text("original")
+        outside.chmod(0o600)
+        target.symlink_to(outside)
+        refused()
+        target.unlink()
+        os.link(outside, target)
+        refused()
+        self.assertEqual(outside.read_text(), "original")
+
     @unittest.skipUnless(shutil.which("codex"), "Codex CLI not installed")
     def test_installed_codex_parses_managed_settings_and_rejects_old_spelling(self):
         plan = permissions.build_plan(self.root, "demo", {
@@ -262,8 +323,15 @@ class PermissionTests(unittest.TestCase):
             "implementer": ["/test/codex"],
             "reviewer": ["/test/claude", "--model", "chosen-model", "--effort", "high"],
         }, "dontAsk")
-        self.assertEqual(changed.files, original.files)
+        expected = original.files.copy()
+        del expected[permissions.REQUEST_LOGGER]
+        name = f"{permissions.DIRECTORY}/reviewer.json"
+        config = json.loads(expected[name])
+        del config["hooks"]
+        expected[name] = json.dumps(config, indent=2) + "\n"
+        self.assertEqual(changed.files, expected)
         self.assertEqual(self.apply(changed).call_count, 1)
+        self.assertFalse((self.root / permissions.REQUEST_LOGGER).exists())
         with self.assertRaisesRegex(review.UserError, "default or dontAsk"):
             permissions.build_plan(self.root, "demo", {}, "bypassPermissions")
 

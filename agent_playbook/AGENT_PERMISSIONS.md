@@ -49,6 +49,7 @@ The local files are ignored by Git, including in older project checkouts:
 | `.codex/rules/nesrev-pass-cycle.rules` | Grants for the roles running Codex |
 | `.agents/permissions/implementer.json` | Claude implementer settings, when selected |
 | `.agents/permissions/reviewer.json` | Claude reviewer settings, when selected |
+| `.agents/permissions/agent_review_request_log.py` | Observer for managed Claude roles in manual mode |
 | `.agents/permissions/commands.md` | Exact command forms for this checkout |
 | `.agents/permissions/receipt.json` | Consent, managed-file hashes and requested launch configuration |
 
@@ -67,6 +68,28 @@ committed project settings' grants, hooks and plugins before consent. These
 behaviors follow the native
 [Codex rules](https://developers.openai.com/codex/rules) and
 [Claude permissions](https://code.claude.com/docs/en/permissions) mechanisms.
+
+## Observing permission requests
+
+With fresh consent, the launcher adds two [Claude hooks](https://code.claude.com/docs/en/hooks#permissionrequest)
+to the managed `default` profile. The hook receives the client's event
+including tool arguments. It saves only UTC time, role, event and a fixed
+tool category. It returns no permission decision. The owner still answers
+prompts. The consent receipt covers both the settings and the observer code.
+
+Use the `permission-requests.jsonl` path printed at launch under
+`.agents/logs/tmux-*/`. The adjacent `workspace.json` lists the configured
+roles. Look for a `SessionStart` row per role, then count only
+`PermissionRequest` rows by role and time interval. One workspace can span
+several passes. A missing startup event or a logging error leaves coverage
+unknown. A startup event alone cannot prove continuous observation.
+
+These events measure requests delivered to the hook. They cannot establish
+that a person saw a prompt, who answered or the outcome. Record confirmed
+decisions separately. Codex, trust dialogs, sandbox network prompts,
+`dontAsk`, `inherit` and `bypass` are outside this measurement.
+
+## Other permission sources
 
 Codex's existing user/project rules remain in effect. Managed policy still
 applies to Claude; setting-source selection does not pin account connectors,
