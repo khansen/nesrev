@@ -450,6 +450,9 @@ def checked_plan(root: Path, args: argparse.Namespace, commands: dict[str, list[
     plan = permissions.build_plan(
         root, args.project, commands, getattr(args, "claude_permission_mode", None) or "default",
     )
+    logs = root / ".agents" / "logs"
+    if permissions.REQUEST_LOGGER in plan.files and logs.resolve() != logs:
+        raise review.UserError("workspace logs must not use symlinks")
     plan.previous()
     plan.check_codex_commands()
     return plan
@@ -524,6 +527,10 @@ def launch(args: argparse.Namespace) -> int:
         commands = plan.commands
     review.ensure_runtime_excludes(root)
     logs = root / ".agents" / "logs"
+    logging_roles = [role for role, command in commands.items()
+                     if plan and permissions.REQUEST_LOGGER in plan.files and Path(command[0]).name == "claude"]
+    if logging_roles and logs.resolve() != logs:
+        raise review.UserError("workspace logs must not use symlinks")
     logs.mkdir(parents=True, exist_ok=True)
     run = Path(tempfile.mkdtemp(prefix="tmux-", dir=logs))
     config_path = run / "workspace.json"
@@ -563,6 +570,8 @@ def launch(args: argparse.Namespace) -> int:
             "permission_mode": args.permissions, "commands": commands,
             "launch_configuration": permissions.launch_configuration(commands, args.permissions, root),
         }
+        if logging_roles:
+            config["request_log"] = {"roles": logging_roles, "file": "permission-requests.jsonl"}
         if smoke is not None:
             config["smoke"] = smoke
         review.atomic_write(config_path, json.dumps(config, indent=2) + "\n")
@@ -571,7 +580,8 @@ def launch(args: argparse.Namespace) -> int:
             command = "exec " + shlex.join(interactive_command(
                 commands[role], bootstrap(role, args.project, root, run / "task.md", args.permissions),
             ))
-            tmux("respawn-pane", "-k", "-t", pane, "-c", str(root), command)
+            env = ["-e", f"NESREV_REVIEW_RUN={run.name}"] if role in logging_roles else []
+            tmux("respawn-pane", "-k", "-t", pane, "-c", str(root), *env, command)
 
         def worker_command(role: str) -> str:
             return "exec " + shlex.join([
@@ -599,6 +609,8 @@ def launch(args: argparse.Namespace) -> int:
         raise
 
     print(f"Created {args.session} for {args.project} in {root}.")
+    if logging_roles:
+        print(f"Claude request log for {', '.join(logging_roles)}: {run / 'permission-requests.jsonl'}")
     print("Check both agents, then confirm readiness in watchers. " +
           ("Only smoke commands will run; no pass handoffs." if smoke is not None else
            "Choose your manual and optional FAQs before work begins."))

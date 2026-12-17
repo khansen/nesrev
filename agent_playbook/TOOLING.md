@@ -236,6 +236,20 @@ also appends or updates a generated block in
 Those entries are raw candidates for later process review, not immediate
 playbook rules.
 
+<a id="projects-rebase"></a>
+**Preserving review history.** Before rebasing the local `projects` branch,
+the owner can run `python3 scripts/install_projects_rebase_hook.py` once per
+clone. It copies a standalone Git hook shared by all linked worktrees. It
+refuses custom hook paths and leaves existing hooks intact. Inspect the
+installed copy before replacing or removing it.
+
+When Git invokes `pre-rebase` for `projects`, the hook saves its old tip as
+`archive/projects-before-rebase-<full-commit-id>`. An identical tag is reused.
+A conflicting tag blocks the rebase. Keep these lightweight tags local.
+An aborted rebase leaves its tag in place. Skipping hooks or moving the
+branch indirectly can bypass this protection. Check the tag before relying
+on it. Never rebase during a live review.
+
 Watchers invoke `<notifier> <role> <status> <prompt-file>` and pass
 `AGENT_REVIEW_*` environment variables. State is authoritative;
 adapters must not infer verdicts from chat.
