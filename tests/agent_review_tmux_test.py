@@ -382,6 +382,51 @@ class LauncherTests(unittest.TestCase):
         self.assertFalse((self.root / ".agents").exists())
         self.assertTrue(all(c[0] == "list-sessions" for c in self.calls()))
 
+    def test_request_hook_from_actual_launch_records_no_arguments_or_decisions(self):
+        self.permission_agents()
+        with patch("builtins.input", return_value="yes"):
+            self.launch()
+        workspace = json.loads(self.config().read_text())
+        first, second = [c for c in self.calls() if c[0] == "respawn-pane"]
+        self.assertNotIn("-e", first)
+        self.assertEqual(workspace["request_log"]["roles"], ["reviewer"])
+        name, run = second[second.index("-e") + 1].split("=", 1)
+        self.assertEqual(run, self.config().parent.name)
+        args = shlex.split(second[-1])
+        settings = json.loads(Path(args[args.index("--settings") + 1]).read_text())
+        self.assertEqual(set(settings["hooks"]), {"SessionStart", "PermissionRequest"})
+        log = self.config().parent / workspace["request_log"]["file"]
+        self.assertFalse(log.exists())
+        for event, tool in (("SessionStart", ""), ("PermissionRequest", "Bash"),
+                            ("PermissionRequest", "mcp__private-server__private-tool")):
+            hook, = settings["hooks"][event][0]["hooks"]
+            self.assertEqual(hook["type"], "command")
+            payload = {"hook_event_name": event, "tool_name": tool, "tool_input": {"command": "secret"},
+                       "session_id": "private-id", "transcript_path": "/private-path"}
+            result = subprocess.run(["/bin/sh", "-c", hook["command"]], cwd=self.root.parent,
+                                    env={name: run}, input=json.dumps(payload), text=True,
+                                    capture_output=True, timeout=hook["timeout"])
+            self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        rows = [json.loads(line) for line in log.read_text().splitlines()]
+        for row in rows:
+            self.assertRegex(row.pop("utc"), r"^\d{4}-.*\+00:00$")
+        self.assertEqual(rows, [
+            {"event": "SessionStart", "role": "reviewer"},
+            {"event": "PermissionRequest", "role": "reviewer", "tool": "Bash"},
+            {"event": "PermissionRequest", "role": "reviewer", "tool": "other"},
+        ])
+        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+
+    def test_request_logs_cannot_redirect_the_workspace_outside_the_checkout(self):
+        self.permission_agents()
+        (self.root / ".agents").mkdir()
+        (self.root / ".agents/logs").symlink_to(self.root.parent)
+        with patch("builtins.input", side_effect=AssertionError("unexpected consent")), \
+             self.assertRaisesRegex(review.UserError, "logs.*symlinks"):
+            self.launch()
+        self.assertFalse((self.root / ".agents/permissions").exists())
+        self.assertTrue(all(c[0] == "list-sessions" for c in self.calls()))
+
     def test_inherit_keeps_sources_and_records_mode_without_installing(self):
         self.permission_agents()
         self.args.permissions = "inherit"
@@ -405,6 +450,8 @@ class LauncherTests(unittest.TestCase):
             self.launch()
         workspace = json.loads(self.config().read_text())
         self.assertEqual(workspace["launch_configuration"]["reviewer"]["permission_mode_arguments"], ["dontAsk"])
+        self.assertNotIn("request_log", workspace)
+        self.assertNotIn("hooks", json.loads((self.root / ".agents/permissions/reviewer.json").read_text()))
         self.assertNotIn("dontAsk", workspace["commands"]["implementer"])
         for mode in ("inherit", "bypass"):
             self.args.permissions = mode

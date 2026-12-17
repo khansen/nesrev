@@ -7,6 +7,7 @@ import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,7 @@ DIRECTORY = ".agents/permissions"
 RULES = ".codex/rules/nesrev-pass-cycle.rules"
 RECEIPT = f"{DIRECTORY}/receipt.json"
 GUIDE = f"{DIRECTORY}/commands.md"
+REQUEST_LOGGER = f"{DIRECTORY}/agent_review_request_log.py"
 ASK_GIT = ("add", "commit", "reset", "restore", "checkout", "switch", "rebase", "merge", "clean", "config", "worktree", "branch")
 
 
@@ -244,6 +246,9 @@ class Plan:
         print("The reviewer can inspect the selected project's committed review range with review-git.")
         print("Codex requests workspace-write / on-request with user review. Only the owner may answer prompts.")
         print("Claude's permission mode, model and effort are explicit below.")
+        if REQUEST_LOGGER in self.files:
+            print("Manual Claude roles log SessionStart and PermissionRequest under .agents/logs/tmux-*/permission-requests.jsonl.")
+            print("The local hook records UTC, role, event and tool category only. It never answers a prompt or records an approval.")
         print("Direct and checkout-scoped git push are blocked; raw add/commit and listed history/destructive Git commands ask.")
         print("Claude retains the project source for repository instructions, including AGENTS.md; user/local settings and their grants and plugins are excluded.")
         print("Project .claude inputs must match committed files (settings.local.json is excluded); their hashes are recorded. Managed policy still applies.")
@@ -271,7 +276,7 @@ class Plan:
     def previous(self) -> dict | None:
         path = self.owned_path(RECEIPT)
         previous = json.loads(path.read_text()) if path.exists() else None
-        allowed = {RULES, GUIDE, f"{DIRECTORY}/implementer.json", f"{DIRECTORY}/reviewer.json"}
+        allowed = {RULES, GUIDE, REQUEST_LOGGER, f"{DIRECTORY}/implementer.json", f"{DIRECTORY}/reviewer.json"}
         if previous is not None and (
             not isinstance(previous, dict) or previous.get("version") not in {1, 2}
             or previous.get("root") != str(self.root)
@@ -354,7 +359,15 @@ def build_plan(root: Path, project: str, commands: dict[str, list[str]],
                 permissions["allow"].append(f"Bash({shlex.join(allowed[2])})")
             elif role == "reviewer":
                 permissions["allow"].extend(claude_reviewer_wrapper_rules(project))
-            files[settings] = json.dumps({"permissions": permissions}, indent=2) + "\n"
+            config = {"permissions": permissions}
+            if claude_permission_mode == "default":
+                files[REQUEST_LOGGER] = Path(__file__).with_name(Path(REQUEST_LOGGER).name).read_text()
+                logger = shlex.join([sys.executable, "-I", "-B", str(root / REQUEST_LOGGER), role])
+                config["hooks"] = {
+                    event: [{"hooks": [{"type": "command", "command": logger, "timeout": 3}]}]
+                    for event in ("SessionStart", "PermissionRequest")
+                }
+            files[settings] = json.dumps(config, indent=2) + "\n"
             configured[role] = command + [
                 "--permission-mode", claude_permission_mode, "--setting-sources", "project",
                 "--settings", str(root / settings),
