@@ -122,7 +122,8 @@ and staging accepts explicit files in the selected project. The commit command
 refuses unrelated staged changes. Review drafts are written into the project's
 `tmp` folder before the handoff tool publishes them. Other commands can still
 need approval, including builds under Claude, installations, network access,
-and unusual Git operations.
+and unusual Git operations. Only the owner may answer permission or trust
+prompts. Coordinators can relay requests.
 Managed Claude roles retain project instructions, exclude user/local settings,
 guard project `.claude/` inputs against uncommitted changes, and require explicit
 model and effort choices; managed policy still applies. Codex's existing user
@@ -130,8 +131,9 @@ rules remain, and its project rules are shared by both Codex sessions. This
 does not isolate the agents from each other.
 For live branch, HEAD and working-tree inspection, use the approved
 `checkout-status` command in the generated guide. Raw `git branch` inspection
-can still prompt. `find-project-symbols` replaces compound symbol-search loops;
-both roles receive `trace-project` for desktop captures and `analyze-project` for
+can still prompt. Reviewers use `review-git` for the committed project diff,
+log and head patch. `find-project-symbols` replaces compound symbol-search loops.
+Both roles receive `trace-project` for desktop captures and `analyze-project` for
 the selected project's trusted evidence analyzers. Both commands execute trusted
 project code; analyzer execution is not read-only. Before another batch, use
 [`--smoke-only <spec.json>`](agent_playbook/AGENT_PERMISSIONS.md#live-permission-smoke)
@@ -270,7 +272,7 @@ uses the [documented interactive CLI interface](https://antigravity.google/docs/
 and has been checked against agy 1.4.8.
 
 Each role always gets its own session. Add `--check` to any command to check
-that selection without launching it. Choices apply when creating a workspace;
+that selection without starting an agent session. Choices apply when creating a workspace;
 reconnecting keeps the agents already running. An explicitly chosen app that
 is missing produces an error, rather than silently choosing another app.
 
@@ -317,8 +319,10 @@ Codex effort uses its [model_reasoning_effort setting](https://developers.openai
 Claude and agy effort use `--effort`.
 agy also accepts native `-model` and `-effort` spellings in `--*-cmd`, including
 with `--permissions bypass`.
-Add `--check` to see the resulting commands without starting agents. Availability
-is checked by the agents at startup. `--implementer-reasoning-effort` and
+Add `--check` to see the resulting commands without starting agents. Managed
+Codex roles also check the planned options with the selected CLI's
+[`features list` command](agent_playbook/AGENT_PERMISSIONS.md). The agents
+check model availability at startup. `--implementer-reasoning-effort` and
 `--reviewer-reasoning-effort` are longer aliases for the effort options.
 
 These options apply to new workspaces. Reconnecting keeps the running agents'

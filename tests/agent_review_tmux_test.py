@@ -34,6 +34,9 @@ class LauncherTests(unittest.TestCase):
             state = dict(project="demo", run_id="demo-pass-1", round=1, max_rounds=3,
                          status=status, review_base="base", review_head="head", packet="packet.md")
             self.assertIn(expected, review.render_prompt(self.root, state, role))
+            if role == "reviewer":
+                for verb in ("diff", "log", "show"):
+                    self.assertIn(f"review-git demo {verb}", review.render_prompt(self.root, state, role))
 
     def test_project_operations_guidance_reaches_both_roles_and_all_handoffs(self):
         prompts = [launcher.kickoff(self.root, "demo", "One pass")]
@@ -363,6 +366,8 @@ class LauncherTests(unittest.TestCase):
         workspace = json.loads(self.config().read_text())
         receipt = json.loads((self.root / ".agents/permissions/receipt.json").read_text())
         self.assertEqual(workspace["launch_configuration"], receipt["launch_configuration"])
+        self.assertEqual(json.loads(self.agent_log.read_text()),
+                         receipt["commands"]["implementer"][1:] + ["features", "list"])
         self.assertIn("--repo", self.config().with_name("task.md").read_text())
         self.assertTrue((self.root / ".codex/rules/nesrev-pass-cycle.rules").is_file())
 
@@ -413,6 +418,32 @@ class LauncherTests(unittest.TestCase):
         self.assertTrue(all(c[0] == "list-sessions" for c in self.calls()))
         self.assertFalse((self.root / ".agents").exists())
 
+    def test_bad_codex_config_stops_check_and_launch_before_consent(self):
+        self.permission_agents()
+        self.scaffold_tools()
+        for key, value in (("user.name", "Test"), ("user.email", "test@example.invalid")):
+            subprocess.run(["git", "config", key, value], cwd=self.root, check=True)
+        self.args.reviewer_cmd = self.args.implementer_cmd
+        codex = Path(shlex.split(self.args.reviewer_cmd)[0])
+        codex.write_text(
+            f"#!{sys.executable}\nimport os, sys\n"
+            "assert sys.argv[-2:] == ['features', 'list']\n"
+            "assert os.path.samefile(os.getcwd(), os.environ['CODEX_HOME'])\n"
+            "assert os.environ['HOME'] == os.environ['CODEX_HOME']\n"
+            "assert 'AGENT_REVIEW_TMUX_BIN' not in os.environ\n"
+            "if 'chosen-reviewer' in sys.argv:\n"
+            "    sys.exit('unknown setting')\n"
+        )
+        for check in (True, False):
+            self.args.check = check
+            with self.subTest(check=check), patch("builtins.input", side_effect=AssertionError("unexpected prompt")), \
+                 self.assertRaisesRegex(review.UserError, "reviewer Codex configuration rejected.*unknown setting"):
+                self.launch()
+        self.assertFalse((self.root / "scaffold.log").exists())
+        self.assertFalse((self.root / ".agents").exists())
+        self.assertFalse((self.root / ".codex").exists())
+        self.assertTrue(all(c[0] == "list-sessions" for c in self.calls()))
+
     def test_check_previews_permissions_without_consent_or_installation(self):
         self.permission_agents()
         self.scaffold_tools()
@@ -421,6 +452,7 @@ class LauncherTests(unittest.TestCase):
         self.args.check = True
         with patch("builtins.input", side_effect=AssertionError("check must not prompt")):
             self.launch()
+        self.assertEqual(json.loads(self.agent_log.read_text())[-2:], ["features", "list"])
         self.assertFalse((self.root / ".agents").exists())
         self.assertFalse((self.root / ".codex").exists())
 

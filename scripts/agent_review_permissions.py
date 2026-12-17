@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shlex
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -140,6 +142,7 @@ def grants(root: Path, project: str, role: str) -> list[list[str]]:
         tool + ["approve"], tool + ["request-changes"],
         tool + ["import-artifact", "--kind", "review"],
         tool + ["checkout-status"],
+        tool + ["review-git", project],
         tool + ["find-project-symbols", project],
         tool + ["trace-project", project],
         tool + ["analyze-project", project],
@@ -175,6 +178,7 @@ def command_guide(root: Path, project: str) -> str:
         "another interpreter, environment assignment, shell script, or output redirection. "
         "For Codex, request sandbox escalation when needed; the installed rules can approve the matching command.\n\n"
         f"{review.checkout_status_guidance(root)}\n\n"
+        f"{review.review_git_guidance(root, project)}\n\n"
         f"{review.project_operations_guidance(root, project)}\n\n"
         "The trace and analysis grants trust the selected project's changing Python tools and their dependencies, "
         "including desktop access outside the Codex sandbox. Both roles receive them; they are not a sandbox "
@@ -203,6 +207,26 @@ class Plan:
     commands: dict[str, list[str]]
     files: dict[str, str]
 
+    def check_codex_commands(self) -> None:
+        """Ask each selected CLI to load its managed overrides without a session."""
+        for role, command in self.commands.items():
+            if Path(command[0]).name != "codex":
+                continue
+            with tempfile.TemporaryDirectory(prefix="nesrev-codex-check-") as scratch:
+                env = {"HOME": scratch, "CODEX_HOME": scratch, "TMPDIR": scratch,
+                       "PATH": os.environ.get("PATH", os.defpath)}
+                try:
+                    result = subprocess.run(
+                        [*command, "features", "list"], cwd=scratch, env=env,
+                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                        text=True, errors="replace", timeout=10,
+                    )
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    raise review.UserError(f"{role} Codex configuration check failed: {exc}") from exc
+                if result.returncode:
+                    detail = result.stderr.strip()[:1000] or f"exit {result.returncode}"
+                    raise review.UserError(f"{role} Codex configuration rejected by {command[0]}: {detail}")
+
     def receipt(self) -> dict:
         return {
             "version": 2, "root": str(self.root), "project": self.project,
@@ -217,7 +241,9 @@ class Plan:
         print("Both roles can search project symbols read-only and execute the selected project's tools/trace/run_*.py drivers and analyze_*.py analyzers with desktop access.")
         print("Trace grants trust those changing drivers and their dependencies outside the sandbox, including drivers the agent writes during the pass; they do not constrain what the driver itself can do.")
         print("Analysis grants also execute trusted project code, including analyzers written during the pass; they are not read-only or restricted to the supplied input/output paths.")
-        print("Codex keeps workspace-write / on-request. Claude's permission mode, model and effort are explicit below.")
+        print("The reviewer can inspect the selected project's committed review range with review-git.")
+        print("Codex requests workspace-write / on-request with user review. Only the owner may answer prompts.")
+        print("Claude's permission mode, model and effort are explicit below.")
         print("Direct and checkout-scoped git push are blocked; raw add/commit and listed history/destructive Git commands ask.")
         print("Claude retains the project source for repository instructions, including AGENTS.md; user/local settings and their grants and plugins are excluded.")
         print("Project .claude inputs must match committed files (settings.local.json is excluded); their hashes are recorded. Managed policy still applies.")
@@ -296,9 +322,12 @@ def build_plan(root: Path, project: str, commands: dict[str, list[str]],
         allowed = grants(root, project, role)
         if agent == "codex":
             codex_grants.extend(allowed)
+            instructions = root / "AGENTS.md"
+            doc_limit = max(64 * 1024, instructions.stat().st_size if instructions.is_file() else 0)
             configured[role] = command + [
                 "--sandbox", "workspace-write", "--ask-for-approval", "on-request",
-                "--config", 'approval_reviewer="user"',
+                "--config", 'approvals_reviewer="user"',
+                "--config", f"project_doc_max_bytes={doc_limit}",
             ]
         elif agent == "claude":
             for flag in ("--model", "--effort"):

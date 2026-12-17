@@ -4,7 +4,18 @@ The tmux launcher's default `--permissions pass-cycle` previews a small local
 permission profile, asks for explicit consent, and installs it before starting
 agents. `--check` prints the same rules without installing them or prompting.
 An unchanged profile reuses the recorded consent. Changing the project, roles,
-tool paths, or generated settings requires confirmation again.
+tool paths, or generated settings requires confirmation again. Only the owner
+may answer permission or trust prompts. Coordinators relay them to the owner.
+
+For each managed Codex role, `--check` and fresh launch run the selected
+executable with the planned arguments followed by `features list`. This
+checks the CLI parser in a temporary directory with a separate home and
+closed input. A rejection stops setup before consent or project creation.
+The launcher requests `approvals_reviewer="user"` and sets
+`project_doc_max_bytes` to at least 64 KiB, growing with the root
+`AGENTS.md` byte count. Check actual instruction loading and prompt routing
+separately during an authorized session. Parser acceptance alone establishes
+neither, and it does not test login, account limits or model availability.
 
 The implementer receives grants for `stage-project` and `commit-project`, which
 validate explicit file paths and staged changes for the selected project,
@@ -13,10 +24,10 @@ response publication. Both roles
 receive `checkout-status` for live inspection and `find-project-symbols` for
 source searches without shell loops, plus `trace-project` and `analyze-project`
 for project evidence tools.
-The reviewer receives `approve`, `request-changes`, `status`, and review
-publication. Claude file-edit grants cover the selected
+The reviewer receives `review-git`, `approve`, `request-changes`, `status`,
+and review publication. Claude file-edit grants cover the selected
 project for the implementer and only its `tmp` directory for the reviewer.
-Codex keeps `workspace-write`, `on-request`, and human approval review. Managed
+Codex requests `workspace-write`, `on-request`, and human approval review. Managed
 Claude roles require explicit model and effort options and default to manual
 approval for unlisted actions. No blanket Git, Python, shell, or make grant is
 added. Codex's omitted model and effort options remain omitted.
@@ -114,6 +125,17 @@ Direct `git branch`, `git config` and `git worktree` still prompt, including
 read-only forms: a narrower allow cannot override a matching Codex prompt rule.
 Use the approved inspection command from the outset; it accepts no arbitrary
 Git options, paths or command suffixes.
+
+During review or re-review, use the guide's `review-git <slug>` command
+with `diff` for the committed review range, `log` for its project commits,
+or `show` for the head commit's project patch. Each accepts one optional
+repository-relative file under `projects/<slug>/`. The helper checks the
+active project and checked-out head and takes both commit IDs from the
+handoff. It disables pagers, external diffs, text conversion and rename
+detection. It accepts no Git options or revision arguments. For example,
+inspect one source file with `review-git demo diff projects/demo/asm/demo.asm`
+after the full checkout-specific prefix. Use native file reading and search
+for nearby context. Run each command on its own.
 
 Use native read/search tools only when available in the current session. For
 literal symbol searches without a native Grep tool, use the guide's

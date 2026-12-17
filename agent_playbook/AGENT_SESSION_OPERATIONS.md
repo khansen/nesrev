@@ -121,6 +121,12 @@ failure and unfinished task state distinct. Proposed durable changes still use
 <a id="coordinator-observations"></a>
 ## Preserve observed friction
 
+Only the owner may answer permission and trust prompts. A coordinator may
+relay a request and explain what is waiting. Leave the prompt unanswered
+until the owner acts. Do not change modes or restart an agent to bypass a
+prompt. A changed managed profile goes through the
+[consent flow](AGENT_PERMISSIONS.md) before launch.
+
 Before archiving, reconcile agent reports with available session evidence.
 Launcher configuration describes requested permissions; it does not establish
 the effective mode throughout the run. Record an observed prompt or mode change
