@@ -66,7 +66,10 @@ class PermissionTests(unittest.TestCase):
                         if agent == "codex":
                             self.assertNotIn("--model", command)
                             self.assertEqual(command[1:5], ["--sandbox", "workspace-write", "--ask-for-approval", "on-request"])
-                            self.assertIn('approval_reviewer="user"', command)
+                            self.assertEqual(command[5:], [
+                                "--config", 'approvals_reviewer="user"',
+                                "--config", "project_doc_max_bytes=65536",
+                            ])
                         else:
                             settings = json.loads(plan.files[f"{permissions.DIRECTORY}/{role}.json"])["permissions"]
                             edit = f"Edit(/{self.root}/projects/demo" + ("/tmp" if role == "reviewer" else "") + "/**)"
@@ -79,6 +82,44 @@ class PermissionTests(unittest.TestCase):
                                     self.assertNotIn("start-pass", rule)
                                 self.assertNotIn(" add ", rule)
                                 self.assertNotIn(" commit ", rule)
+
+    def test_both_codex_roles_fit_the_whole_root_instruction_file_in_bytes(self):
+        instructions = self.root / "AGENTS.md"
+        instructions.write_text("ü" * 36000, encoding="utf-8")
+        for command in self.plan("codex", "codex").commands.values():
+            self.assertIn(f"project_doc_max_bytes={instructions.stat().st_size}", command)
+
+    @unittest.skipUnless(shutil.which("codex"), "Codex CLI not installed")
+    def test_installed_codex_parses_managed_settings_and_rejects_old_spelling(self):
+        plan = permissions.build_plan(self.root, "demo", {
+            "reviewer": [shutil.which("codex"), "--model", "example", "-c", 'model_reasoning_effort="high"']
+        })
+        plan.check_codex_commands()
+        command = plan.commands["reviewer"]
+        command[command.index('approvals_reviewer="user"')] = 'approval_reviewer="user"'
+        with self.assertRaisesRegex(review.UserError, "reviewer Codex configuration rejected"):
+            plan.check_codex_commands()
+
+    def test_codex_check_fails_closed_on_timeout(self):
+        plan = self.plan()
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("codex", 10)), \
+             self.assertRaisesRegex(review.UserError, "implementer Codex configuration check failed"):
+            plan.check_codex_commands()
+
+    def test_review_git_grant_is_scoped_to_project_and_reviewer(self):
+        for project in ("demo", "another_demo"):
+            prefix = review.script_argv(self.root) + ["review-git", project]
+            self.assertIn(prefix, permissions.grants(self.root, project, "reviewer"))
+            self.assertNotIn(prefix, permissions.grants(self.root, project, "implementer"))
+            for implementer, reviewer in (("codex", "claude"), ("claude", "codex")):
+                plan = self.plan(implementer, reviewer, project)
+                role = "reviewer" if reviewer == "claude" else "implementer"
+                rules = json.loads(plan.files[f"{permissions.DIRECTORY}/{role}.json"])["permissions"]["allow"]
+                self.assertEqual(f"Bash({shlex.join(prefix)} *)" in rules, role == "reviewer")
+                self.assertFalse(any(rule.startswith("Bash(git ") for rule in rules))
+                self.assertEqual(json.dumps(prefix) in plan.files[permissions.RULES], reviewer == "codex")
+                for verb in ("diff", "log", "show"):
+                    self.assertIn(f"{shlex.join(prefix)} {verb}", plan.files[permissions.GUIDE])
 
     def test_model_options_survive_and_permission_overrides_are_refused(self):
         plan = permissions.build_plan(self.root, "demo", {
@@ -475,7 +516,11 @@ class PermissionTests(unittest.TestCase):
                 with self.subTest(argv=argv):
                     self.assertEqual(decision(argv), "allow")
                     self.assertEqual(shlex.split(shlex.join(argv)), argv)
+        for verb in ("diff", "log", "show"):
+            self.assertEqual(decision(review.script_argv(self.root) + ["review-git", "demo", verb]), "allow")
+            self.assertNotEqual(decision(["git", verb, "--output=out"]), "allow")
         unsafe = ([sys.executable, "-c", "print('unrelated')"], ["bash", "-c", "echo unrelated"],
+                  review.script_argv(self.root) + ["review-git", "other", "diff"],
                   review.script_argv(self.root) + ["trace-project", "other", "run_probe.py", "--"],
                   review.script_argv(self.root) + ["analyze-project", "other", "analyze_probe.py", "--"],
                   review.script_argv(self.root) + ["analyze-project", "demo_extended", "analyze_probe.py", "--"],

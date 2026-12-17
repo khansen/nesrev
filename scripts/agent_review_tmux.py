@@ -444,6 +444,17 @@ def ensure_project(root: Path, project: str) -> None:
     print(f"Supply the manual at {directory / 'docs/game_reference/manuals'}; FAQs in docs/game_reference/faqs are optional.")
 
 
+def checked_plan(root: Path, args: argparse.Namespace, commands: dict[str, list[str]]) -> permissions.Plan | None:
+    if args.permissions != "pass-cycle":
+        return None
+    plan = permissions.build_plan(
+        root, args.project, commands, getattr(args, "claude_permission_mode", None) or "default",
+    )
+    plan.previous()
+    plan.check_codex_commands()
+    return plan
+
+
 def launch(args: argparse.Namespace) -> int:
     root = Path(review.run_git(["rev-parse", "--show-toplevel"], cwd=args.repo).strip()).resolve()
     if not review.PROJECT_RE.fullmatch(args.project):
@@ -461,11 +472,7 @@ def launch(args: argparse.Namespace) -> int:
         raise review.UserError("tmux executable not found")
     if args.check:
         commands = launch_commands(args)
-        plan = permissions.build_plan(
-            root, args.project, commands, getattr(args, "claude_permission_mode", None) or "default",
-        ) if args.permissions == "pass-cycle" else None
-        if plan:
-            plan.previous()
+        plan = checked_plan(root, args, commands)
         for role, command in commands.items():
             print(f"{role}: {shlex.join(command)}")
         if plan:
@@ -509,11 +516,7 @@ def launch(args: argparse.Namespace) -> int:
             )
 
     commands = launch_commands(args)
-    plan = permissions.build_plan(
-        root, args.project, commands, getattr(args, "claude_permission_mode", None) or "default",
-    ) if args.permissions == "pass-cycle" else None
-    if plan:
-        plan.previous()
+    plan = checked_plan(root, args, commands)
     current_state(root, args.project)
     ensure_project(root, args.project)
     if plan:
@@ -640,7 +643,7 @@ def main() -> int:
         "Complete any unfinished intake, then continue coherent semantic passes to reviewed gold standard. "
         "Stop only after final gold approval or when specific user input is needed."
     ), help="implementation objective")
-    parser.add_argument("--check", action="store_true", help="check tools and Git identity without creating a project or starting agents")
+    parser.add_argument("--check", action="store_true", help="check tools, managed Codex settings and Git identity without starting agents")
     parser.add_argument("--smoke-only", type=Path, metavar="SPEC.json", help="run live checkout, source-search and repeated capture probes, then stop without handoff watchers")
     parser.add_argument("--no-attach", action="store_true", help="create the workspace without attaching or switching clients")
     return launch(parser.parse_args())

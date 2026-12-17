@@ -285,13 +285,14 @@ python3 scripts/agent_review_tmux.py --project <slug> \
   --implementer-cmd 'codex' --reviewer-cmd 'claude'
 ```
 
-`--repo <path>` selects the checkout; `--session <name>` names a new workspace.
+`--repo <path>` selects the checkout. `--session <name>` names the workspace.
 `--implementer-model/--reviewer-model` and `--implementer-effort/--reviewer-effort`
-set independent choices; omitted values use agent defaults. See [examples](../README.md#choose-models-and-effort).
+select per-role [settings](../README.md#choose-models-and-effort) or use agent defaults.
 Matching workspaces keep their settings; restart for overrides.
 `--permissions bypass` uses native bypass for both agents ([scope](AGENT_PERMISSIONS.md#recovery-and-custom-setups)).
 `--no-attach` stays detached; `--*-cmd` accepts argv, not shell programs.
-`--check` validates tools, reference extraction and Git identity without launching or scaffolding; `project-doctor PROJECT=<slug>` shares the reference check.
+`--check` validates tools, [managed Codex settings](AGENT_PERMISSIONS.md), references
+and Git identity without scaffolding or sessions. `project-doctor PROJECT=<slug>` also checks extraction.
 [`--smoke-only <spec.json>`](AGENT_PERMISSIONS.md#live-permission-smoke) tests live permissions without starting pass handoffs.
 
 The implementer records the pre-pass base, closes out and commits a coherent

@@ -45,6 +45,72 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
+    def ready_review(self):
+        def commit(subject):
+            subprocess.run(["git", "add", "projects"], cwd=self.root, check=True)
+            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "--no-gpg-sign", "-qm", subject], cwd=self.root, check=True)
+            return review.git_commit("HEAD", self.root)
+
+        other = self.root / "projects/demo_extra"
+        other.mkdir()
+        (other / "project.conf").write_text("PROJECT=demo_extra\n")
+        base = commit("initial")
+        self.source.write_text("FirstChange:\n")
+        commit("first change")
+        self.source.write_text("SecondChange:\n")
+        (self.project / "notes.md").write_text("Project note\n")
+        (other / "notes.md").write_text("Other project\n")
+        head = commit("second change")
+        state = dict(project="demo", status="READY_FOR_REVIEW", run_id="demo-pass",
+                     review_base=base, review_head=head)
+        review.write_state(self.root, state)
+        return state
+
+    def test_review_git_reads_only_committed_project_and_review_range(self):
+        state = self.ready_review()
+        self.source.write_text("Uncommitted:\n")
+        subprocess.run(["git", "config", "diff.external", "false"], cwd=self.root, check=True)
+        subprocess.run(["git", "config", "diff.test.textconv", "false"], cwd=self.root, check=True)
+        (self.root / ".gitattributes").write_text("*.asm diff=test\n")
+        def snapshot():
+            return {p: p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        before = snapshot()
+        for verb in ("diff", "show"):
+            patch = self.run_command("review-git", "demo", verb).stdout
+            self.assertIn("+SecondChange:", patch)
+            self.assertIn("-Actor:" if verb == "diff" else "-FirstChange:", patch)
+            self.assertIn("+Project note", patch)
+            self.assertNotIn("Other project", patch)
+            self.assertNotIn("Uncommitted:", patch)
+            single = self.run_command("review-git", "demo", verb, "projects/demo/source file.asm").stdout
+            self.assertIn("+SecondChange:", single)
+            self.assertNotIn("+Project note", single)
+        log = self.run_command("review-git", "demo", "log").stdout
+        self.assertEqual([line.split(" ", 1)[1] for line in log.splitlines()], ["second change", "first change"])
+        self.assertEqual(before, snapshot())
+        review.write_state(self.root, dict(state, status="READY_FOR_REREVIEW", project="demo_extra"))
+        patch = self.run_command("review-git", "demo_extra", "diff").stdout
+        self.assertIn("+Other project", patch)
+        self.assertNotIn("+Project note", patch)
+
+    def test_review_git_rejects_overrides_stale_state_and_foreign_paths(self):
+        state = self.ready_review()
+        for suffix in (["reset"], ["diff", "HEAD"], ["log", "--output=out"], ["show", "--ext-diff"],
+                       ["diff", "--repo", str(self.root)], ["diff", "projects/demo/../demo_extra/notes.md"],
+                       ["show", "projects/demo_extra/notes.md"], ["log", "projects/demo/*"]):
+            with self.subTest(suffix=suffix):
+                self.run_command("review-git", "demo", *suffix, expected=2)
+        self.assertFalse((self.root / "out").exists())
+        for change, reason in (({"project": "demo_extra"}, "ready review"), ({"status": "APPROVED"}, "ready review"),
+                               ({"review_base": "--output=out"}, "full commit IDs"),
+                               ({"review_head": state["review_base"]}, "must be checked out")):
+            with self.subTest(change=change):
+                review.write_state(self.root, dict(state, **change))
+                result = self.run_command("review-git", "demo", "diff", expected=2)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(result.stdout, "")
+
     def test_search_reads_whole_tokens_from_another_cwd_without_writes(self):
         before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
         result = self.run_command("find-project-symbols", "demo", "projects/demo/source file.asm", "Actor", "@@done")

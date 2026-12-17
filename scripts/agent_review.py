@@ -158,6 +158,17 @@ def checkout_status_guidance(root: Path) -> str:
     )
 
 
+def review_git_guidance(root: Path, project: str) -> str:
+    tool = f"{script_command(root)} review-git {project}"
+    return (
+        "With scoped pass-cycle permissions, reviewers can inspect the committed project changes. "
+        f"Run `{tool} diff` for the review range, `{tool} log` for its commits, "
+        f"or `{tool} show` for the review head's patch. "
+        f"Each accepts one optional file under `projects/{project}/`. "
+        "Use a standalone command without pipes, Git flags or revisions."
+    )
+
+
 def project_operations_guidance(root: Path, project: str) -> str:
     command = script_command(root)
     return (
@@ -410,6 +421,8 @@ def render_prompt(root: Path, state: dict[str, Any], role: str) -> str:
             "Load additional routed playbooks when the changed files or subsystem require them.",
             "",
             reviewer_scratch_guidance(state["project"]),
+            "",
+            review_git_guidance(root, state["project"]),
             "",
             "Review the packet and repository read-only. Before resuming, read any",
             f"existing draft at `{draft}` and imported checkpoint at `{review_file}`.",
@@ -1356,6 +1369,31 @@ def validate_project_file(root: Path, project: str, name: str) -> Path:
     return target
 
 
+def command_review_git(args: argparse.Namespace) -> int:
+    root = repo_root().resolve()
+    project_commit_root(root, args.project)
+    state = read_state(root)
+    if state["status"] not in REVIEW_READY_STATUSES or state.get("project") != args.project:
+        raise UserError("expected a ready review for the selected project")
+    base, head = state.get("review_base"), state.get("review_head")
+    for sha in (base, head):
+        if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha):
+            raise UserError("expected full commit IDs for the review range")
+    ensure_head(root, head)
+    path = f"projects/{args.project}/"
+    if args.path is not None:
+        validate_project_file(root, args.project, args.path)
+        path = args.path
+    options = ["--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--submodule=short"]
+    if args.action != "diff":
+        options.extend(["--no-notes", "--no-show-signature", "--oneline"])
+    revision = head if args.action == "show" else f"{base}..{head}"
+    return subprocess.run([
+        "git", "--no-pager", "--no-optional-locks", "--literal-pathspecs",
+        args.action, *options, revision, "--", path,
+    ], cwd=root).returncode
+
+
 def project_symbol_matches(root: Path, project: str, name: str, symbols: list[str]) -> dict:
     project_commit_root(root, project)
     target = validate_project_file(root, project, name)
@@ -1615,6 +1653,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     checkout = sub.add_parser("checkout-status", help="inspect live branch, HEAD and worktree without writes")
     checkout.set_defaults(func=command_checkout_status)
+
+    inspect = sub.add_parser("review-git", help="read committed project changes for a ready review", allow_abbrev=False)
+    inspect.add_argument("project")
+    inspect.add_argument("action", choices=("diff", "log", "show"))
+    inspect.add_argument("path", nargs="?")
+    inspect.set_defaults(func=command_review_git)
 
     search = sub.add_parser("find-project-symbols", help="read whole-symbol uses in one project text file", allow_abbrev=False)
     search.add_argument("project")
