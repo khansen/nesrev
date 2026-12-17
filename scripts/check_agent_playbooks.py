@@ -376,11 +376,13 @@ ROOT_WORD_CEILING = 6000
 # Whole-corridor admission and source/RAM-set reading add 21 lines and 213
 # words to TOOLING. Preserve the affected route maxima's existing headroom;
 # the maximum new-project bundle does not include TOOLING and is unchanged.
+# The optional local archive hook adds 14 lines and 112 words to TOOLING.
+# Preserve existing headroom where the largest bundle includes that playbook.
 ROUTE_BUDGETS = {
-    "default": (3731, 27593),
-    "data-recovery": (3369, 25561),
+    "default": (3745, 27705),
+    "data-recovery": (3383, 25673),
     "new-project": (4380, 32242),
-    "project-pass-review": (4841, 34659),
+    "project-pass-review": (4855, 34771),
 }
 
 DATA_RECOVERY_ROUTE_KEY = "DATA_RECOVERY.md"
