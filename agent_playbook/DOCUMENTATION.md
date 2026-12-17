@@ -809,7 +809,10 @@ the retrospective. A short account is enough for most milestones.
 
 Store shared tooling and process retrospectives as dated Markdown files in
 `docs/retros/`, with a descriptive topic in the filename. Game retrospectives
-belong under `projects/<slug>/`. Retrospectives preserve learning and may suggest
-changes; they do not themselves establish policy, authorize implementation or
-turn every observation into a required task. Decide proposed rule and workflow
-changes separately.
+belong under `projects/<slug>/` on the `projects` branch. Keep game-specific
+files, discussion and evidence out of the shared branch and its pull requests.
+Describe reusable lessons without identifying a game or citing its artifacts.
+
+Retrospectives preserve learning and may suggest changes. They do not establish
+policy, authorize implementation or turn every observation into a required
+task. Decide proposed rule and workflow changes separately.
