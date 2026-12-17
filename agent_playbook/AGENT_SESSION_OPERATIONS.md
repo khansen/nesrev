@@ -87,6 +87,14 @@ message. Apply the existing
 to those delivered bytes, not just the changed fragment. Check combined
 instructions for conflicting duties, call sequences and stop rules.
 
+When rehearsing a changed integration, follow the affected operations from
+the runner's actual dispatch through its final checks against stored state.
+Preserve inputs that can change the outcome, including the working directory
+and the exact path the client receives. If a simulator stands in for a client,
+identify the checks it skips. Where possible, replay a known refusal and a
+matching success through the same check. For example, a client may reject
+a symlink path even when the simulator can open its target.
+
 Observe the smallest authorized real-client execution early enough to inform
 fixtures and acceptance checks, including the intended successful path and the
 changed failure behavior. Record the actual protocol and configuration; label
@@ -133,6 +141,12 @@ the effective mode throughout the run. Record an observed prompt or mode change
 even if the final report says no intervention occurred. If the approver or the
 cause of a mode change is unknown, say so. Absence of captured evidence does not
 prove uninterrupted unattended operation.
+
+A completed tool call can look the same whether the owner approved it or
+the profile already allowed it. Count observed requests and confirmed
+decisions separately. State when observation was incomplete. When reporting
+elapsed time, identify any pauses you subtracted and any owner waits still
+included. A client can resume automatically after a usage limit clears.
 
 Write a dated Markdown observation under `projects/<slug>/tmp/`. Identify the
 run, role, relevant command or short terminal excerpt, what it proves, and what
