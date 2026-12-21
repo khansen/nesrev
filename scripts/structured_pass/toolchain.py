@@ -34,7 +34,10 @@ def build(archive_path, store_root):
                         (member.name.startswith(directory+'/') or
                          (member.name==directory and member.isdir())), 'PRODUCER_SOURCE_CHANGED')
                 names.add(member.name)
-            stream.extractall(unpacked)
+            if hasattr(tarfile, 'data_filter'):
+                stream.extractall(unpacked, filter='data')
+            else:  # Older Python 3.9 builds lack extraction filters.
+                stream.extractall(unpacked)
         require(digest((source/'doc/source-model.schema.json').read_bytes())==pin['schema_sha256'],'PRODUCER_SOURCE_CHANGED')
         commands=[['./configure','--disable-maintainer-mode','YACC=:','LEX=:','HELP2MAN=:',
                    'CFLAGS=-g -O2 -Werror'],['make','-j2']]

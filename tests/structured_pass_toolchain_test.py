@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import warnings
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,7 +64,9 @@ class ReleaseToolchainTests(unittest.TestCase):
         original = self.archive.read_bytes()
         with mock.patch.object(toolchain.subprocess, 'run', side_effect=self.compile), \
              mock.patch.object(toolchain.subprocess, 'check_output', side_effect=self.output):
-            result = toolchain.build(self.archive, self.store)
+            with warnings.catch_warnings():
+                warnings.simplefilter('error', DeprecationWarning)
+                result = toolchain.build(self.archive, self.store)
         destination = Path(result['producer']).parent
         self.assertEqual((destination/'source.tar.gz').read_bytes(), original)
         self.assertEqual((destination/'local.patch').read_bytes(), b'')
