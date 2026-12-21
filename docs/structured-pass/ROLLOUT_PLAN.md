@@ -164,9 +164,10 @@ from the historical workflow replay required above. Partial document views give
 the first omitted line on each side, not a list of every omitted location.
 
 Compact use views, gate diagnostics that include the failing `FAIL:` lines,
-and standalone Q09 paging are implemented and independently approved. Release
-acceptance uses the published XORcyst 2.1.0 archive for both ordinary gates
-and structured passes, pinned by release commit, archive checksum and schema hash.
+and standalone Q09 paging are implemented and independently approved. Step 1
+acceptance used the published XORcyst 2.1.0 archive for both ordinary gates
+and structured passes. The [current pin](producer.json) records the release
+commit, archive checksum and schema hash.
 Optional document-diff performance and mixed
 line-terminator reporting improvements remain separate follow-ups. The test counts
 above describe the original approval, not the growing PR regression suite.
@@ -301,9 +302,9 @@ experiment.
 This document records the delivery proposal and its gates; it does not authorize
 future implementation scope, inference, extensions, pushes, merges or releases.
 Only project-neutral promotion branches may be published when requested.
-`projects` is never pushed. XORcyst release/version decisions remain separate;
-step 1 now targets the official XORcyst 2.1.0 release. Consumer acceptance uses
-that released archive before the NESrev PR is opened.
+`projects` is never pushed. XORcyst release decisions remain separate.
+Consumer acceptance uses the official release archive specified in
+[producer.json](producer.json) before the NESrev PR is opened.
 
 Technical readiness is distinct from evidence that passes improve. The existing
 quality-evaluation contract remains: comparable frozen handoff states, fresh

@@ -60,7 +60,7 @@ smoke and result review and merged in [PR #197](https://github.com/khansen/nesre
 The proposed [final readiness check](FG1_PASS_READINESS.md) and the separately
 authorized unscripted pass remain.
 
-The producer is pinned to the official XORcyst 2.1.0 release in
+The producer is pinned to the official XORcyst 2.1.1 release in
 [producer.json](producer.json), including its immutable release commit, download
 URL, archive checksum and source-model schema hash. Ordinary CI and structured
 passes build from that same checked archive. The schema is vendored unchanged in
