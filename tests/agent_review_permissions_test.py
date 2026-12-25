@@ -182,6 +182,22 @@ class PermissionTests(unittest.TestCase):
                 for verb in ("diff", "log", "show"):
                     self.assertIn(f"{shlex.join(prefix)} {verb}", plan.files[permissions.GUIDE])
 
+    def test_scoped_review_reads_keep_shell_tools_and_other_projects_ungranted(self):
+        for implementer, reviewer in (("codex", "claude"), ("claude", "codex")):
+            plan = self.plan(implementer, reviewer)
+            role = "reviewer" if reviewer == "claude" else "implementer"
+            rules = json.loads(plan.files[f"{permissions.DIRECTORY}/{role}.json"])["permissions"]["allow"]
+            for op in ("review-search", "review-rom"):
+                prefix = review.script_argv(self.root) + [op, "demo"]
+                self.assertIn(prefix, permissions.grants(self.root, "demo", "reviewer"))
+                self.assertNotIn(prefix, permissions.grants(self.root, "demo", "implementer"))
+                self.assertEqual(f"Bash({shlex.join(prefix)} *)" in rules, role == "reviewer")
+                self.assertEqual(json.dumps(prefix) in plan.files[permissions.RULES], reviewer == "codex")
+                self.assertNotIn(json.dumps(prefix[:-1]), plan.files[permissions.RULES])
+                self.assertNotIn(f"Bash({shlex.join(prefix[:-1])} *)", rules)
+                self.assertIn(shlex.join(prefix), plan.files[permissions.GUIDE])
+            self.assertFalse(any(r.startswith(("Bash(rg ", "Bash(xxd ")) for r in rules))
+
     def test_model_options_survive_and_permission_overrides_are_refused(self):
         plan = permissions.build_plan(self.root, "demo", {
             "implementer": ["codex", "--model", "chosen", "--config", 'model_reasoning_effort="high"'],
@@ -588,6 +604,9 @@ class PermissionTests(unittest.TestCase):
             self.assertEqual(decision(review.script_argv(self.root) + ["review-git", "demo", verb]), "allow")
             self.assertNotEqual(decision(["git", verb, "--output=out"]), "allow")
         unsafe = ([sys.executable, "-c", "print('unrelated')"], ["bash", "-c", "echo unrelated"],
+                  ["rg", "anything"], ["xxd", "file"],
+                  review.script_argv(self.root) + ["review-search", "other", "projects/other/file", "match"],
+                  review.script_argv(self.root) + ["review-rom", "other", "0", "16"],
                   review.script_argv(self.root) + ["review-git", "other", "diff"],
                   review.script_argv(self.root) + ["trace-project", "other", "run_probe.py", "--"],
                   review.script_argv(self.root) + ["analyze-project", "other", "analyze_probe.py", "--"],

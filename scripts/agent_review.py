@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
@@ -176,8 +179,8 @@ def project_operations_guidance(root: Path, project: str) -> str:
         "For literal symbol searches, use "
         f"`{command} find-project-symbols {project} projects/{project}/asm/<file>.asm SymbolA SymbolB` "
         "as one standalone command instead of a shell loop. This searches whole symbol tokens read-only "
-        "and works without a native Grep tool. For other text searches, use available rg or grep "
-        "under the existing permission policy. "
+        "and works without a native Grep tool. For expressions during review, follow the "
+        "reviewer's scoped inspection guide. "
         "Both roles run existing project analyzers through "
         f"`{command} analyze-project {project} analyze_<scenario>.py -- <analyzer arguments>` "
         "and bounded desktop captures through "
@@ -385,6 +388,7 @@ def next_actor_for(state: dict[str, Any]) -> str | None:
 
 
 def reviewer_inspection_guidance(root: Path, project: str) -> str:
+    command = script_command(root)
     return (
         "When a review handoff links a packet index, use it to locate evidence in the original packet. "
         "If a heading or hunk header differs at its listed line, ignore the index and use the packet and committed range. "
@@ -395,6 +399,14 @@ def reviewer_inspection_guidance(root: Path, project: str) -> str:
         "If an independent calculation or other necessary check needs permission, ask the owner "
         "and wait. Never skip a check to reduce requests.\n\n"
         f"{review_git_guidance(root, project)}\n\n"
+        "During review and re-review, use these standalone commands for expression searches "
+        "and ROM inspection before reaching for shell tools. "
+        f"Use `{command} review-search {project} projects/{project}/asm/<file>.asm 'PATTERN'` "
+        "for a single-quoted ripgrep expression in one committed text file. "
+        "If next_line is set, append that number after the pattern to continue. "
+        f"Use `{command} review-rom {project} OFFSET LENGTH` for a hex dump from the configured "
+        "reference ROM. Count from file byte zero including the header. Use decimal or 0x values, "
+        "1–512 bytes per call. Both require the current review head.\n\n"
         f"Keep all reviewer scratch files under `projects/{project}/tmp/`, including "
         "drafts, extracts, notes, and temporary scripts. Use native file-writing/editing tools to create "
         "or update scratch files from the outset. File-edit grants do not authorize shell "
@@ -1384,17 +1396,22 @@ def validate_project_file(root: Path, project: str, name: str) -> Path:
     return target
 
 
-def command_review_git(args: argparse.Namespace) -> int:
-    root = repo_root().resolve()
-    project_commit_root(root, args.project)
+def review_range(root: Path, project: str) -> tuple[str, str]:
+    project_commit_root(root, project)
     state = read_state(root)
-    if state["status"] not in REVIEW_READY_STATUSES or state.get("project") != args.project:
+    if state["status"] not in REVIEW_READY_STATUSES or state.get("project") != project:
         raise UserError("expected a ready review for the selected project")
     base, head = state.get("review_base"), state.get("review_head")
     for sha in (base, head):
         if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", sha):
             raise UserError("expected full commit IDs for the review range")
     ensure_head(root, head)
+    return base, head
+
+
+def command_review_git(args: argparse.Namespace) -> int:
+    root = repo_root().resolve()
+    base, head = review_range(root, args.project)
     path = f"projects/{args.project}/"
     if args.path is not None:
         validate_project_file(root, args.project, args.path)
@@ -1407,6 +1424,142 @@ def command_review_git(args: argparse.Namespace) -> int:
         "git", "--no-pager", "--no-optional-locks", "--literal-pathspecs",
         args.action, *options, revision, "--", path,
     ], cwd=root).returncode
+
+
+def review_text(root: Path, project: str, head: str, name: str) -> str:
+    """Read one regular blob without checkout filters, textconv or local edits."""
+    validate_project_file(root, project, name)
+    git = ["--no-replace-objects", "--literal-pathspecs"]
+    entry = run_git([*git, "ls-tree", "-lz", head, "--", name], cwd=root)
+    metadata, _, path = entry.partition("\t")
+    if path != name + "\0" or not metadata.startswith(("100644 blob ", "100755 blob ")):
+        raise UserError("expected one regular file committed at the review head")
+    _, _, oid, size = metadata.split()
+    if int(size) > 16 * 1024 * 1024:
+        raise UserError("review text file exceeds 16 MiB")
+    try:
+        data = subprocess.check_output(["git", *git, "cat-file", "blob", oid], cwd=root)
+        text = data.decode("utf-8")
+    except subprocess.CalledProcessError as exc:
+        raise UserError("cannot read committed project file") from exc
+    except UnicodeError as exc:
+        raise UserError("expected UTF-8 project text") from exc
+    if "\0" in text:
+        raise UserError("expected project text without NUL bytes")
+    return text
+
+
+def command_review_search(args: argparse.Namespace) -> int:
+    root = repo_root().resolve()
+    _, head = review_range(root, args.project)
+    if not 1 <= len(args.pattern) <= 512 or any(c in args.pattern for c in "\r\n\0"):
+        raise UserError("expected a single-line expression of 1–512 characters")
+    if args.start < 1:
+        raise UserError("start line must be positive")
+    source = io.StringIO(review_text(root, args.project, head, args.path))
+    for _ in range(args.start - 1):
+        if not source.readline():
+            break
+    # Feed only the selected blob to ripgrep. Never load user presets or treat
+    # any part of the pattern as an option, filename or shell command.
+    try:
+        result = subprocess.run(
+            ["rg", "--no-config", "--no-heading", "--no-filename", "--line-number",
+             "--color=never", "--max-count=201", "-e", args.pattern, "--", "-"],
+            input=source.read().encode("utf-8"), cwd=root, capture_output=True, timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise UserError(f"review search failed: {exc}") from exc
+    if result.returncode not in (0, 1):
+        raise UserError(f"review search failed: {result.stderr.decode('utf-8', 'replace').strip()}")
+    matches = []
+    next_line = None
+    remaining = 32768
+    for row in result.stdout.decode("utf-8").split("\n"):
+        if not row:
+            continue
+        number, _, line = row.partition(":")
+        match = {"line": int(number) + args.start - 1, "text": line.removesuffix("\r")}
+        remaining -= len(json.dumps(match))
+        if len(matches) == 200 or remaining < 0:
+            if not matches:
+                raise UserError(f"matching line {match['line']} exceeds the review output limit")
+            next_line = match["line"]
+            break
+        matches.append(match)
+    print(json.dumps({"review_head": head, "path": args.path, "matches": matches, "next_line": next_line}))
+    return 0
+
+
+def reference_name(config: str, project: str) -> str:
+    """Accept a single literal reference assignment without sourcing project.conf."""
+    values = []
+    for line in config.split("\n"):
+        if re.match(r"^\s*(?:export\s+)?REF_(?:NES|BIN)\b", line):
+            try:
+                tokens = shlex.split(line, comments=True)
+            except ValueError as exc:
+                raise UserError("invalid reference assignment") from exc
+            if tokens[:1] == ["export"]:
+                tokens = tokens[1:]
+            if len(tokens) != 1 or not tokens[0].startswith(("REF_NES=", "REF_BIN=")):
+                raise UserError("expected a literal reference assignment")
+            values.append(tokens[0].split("=", 1)[1])
+    prefix = f"projects/{project}/reference/"
+    filename = r"[A-Za-z0-9][A-Za-z0-9_. ()-]*\.(?i:nes)"
+    if len(values) != 1 or not re.fullmatch(re.escape(prefix) + filename, values[0]):
+        raise UserError(f"expected one literal .nes file directly under {prefix} in project.conf")
+    return values[0]
+
+
+def read_reference_window(root: Path, name: str, offset: int, length: int) -> bytes:
+    # Open each component relative to its parent so a swapped link cannot
+    # redirect this untracked input. Nonblocking opens also let us reject FIFOs.
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    try:
+        with ExitStack() as stack:
+            path = Path(name)
+            parent = os.open(root, flags | os.O_DIRECTORY)
+            stack.callback(os.close, parent)
+            for part in path.parent.parts:
+                parent = os.open(part, flags | os.O_DIRECTORY, dir_fd=parent)
+                stack.callback(os.close, parent)
+            fd = os.open(path.name, flags, dir_fd=parent)
+            stack.callback(os.close, fd)
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise UserError("expected a regular reference ROM with one link")
+            if info.st_size < 16 or os.pread(fd, 4, 0) != b"NES\x1a":
+                raise UserError("reference is missing its iNES header")
+            if offset + length > info.st_size:
+                raise UserError("range extends past the reference ROM")
+            data = os.pread(fd, length, offset)
+            if len(data) != length:
+                raise UserError("short read from reference ROM")
+            return data
+    except OSError as exc:
+        raise UserError(f"cannot read reference ROM: {exc}") from exc
+
+
+def rom_number(value: str) -> int:
+    if re.fullmatch(r"0[xX][0-9a-fA-F]+", value):
+        return int(value, 16)
+    if re.fullmatch(r"[0-9]+", value):
+        return int(value, 10)
+    raise argparse.ArgumentTypeError("expected decimal or 0x hexadecimal bytes")
+
+
+def command_review_rom(args: argparse.Namespace) -> int:
+    root = repo_root().resolve()
+    _, head = review_range(root, args.project)
+    if not 1 <= args.length <= 512:
+        raise UserError("expected a length of 1–512 bytes")
+    config = review_text(root, args.project, head, f"projects/{args.project}/project.conf")
+    name = reference_name(config, args.project)
+    data = read_reference_window(root, name, args.offset, args.length)
+    rows = [{"offset": args.offset + i, "hex": data[i:i + 16].hex(" ")} for i in range(0, len(data), 16)]
+    print(json.dumps({"review_head": head, "path": name, "rows": rows}, indent=2))
+    return 0
 
 
 def project_symbol_matches(root: Path, project: str, name: str, symbols: list[str]) -> dict:
@@ -1674,6 +1827,19 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("action", choices=("diff", "log", "show"))
     inspect.add_argument("path", nargs="?")
     inspect.set_defaults(func=command_review_git)
+
+    search = sub.add_parser("review-search", help="search one committed project file with ripgrep", allow_abbrev=False)
+    search.add_argument("project")
+    search.add_argument("path")
+    search.add_argument("pattern")
+    search.add_argument("start", type=int, nargs="?", default=1, help="first line to search, one-based")
+    search.set_defaults(func=command_review_search)
+
+    rom = sub.add_parser("review-rom", help="inspect 1–512 bytes from the configured reference", allow_abbrev=False)
+    rom.add_argument("project")
+    rom.add_argument("offset", type=rom_number, help="file byte offset including the header")
+    rom.add_argument("length", type=rom_number)
+    rom.set_defaults(func=command_review_rom)
 
     search = sub.add_parser("find-project-symbols", help="read whole-symbol uses in one project text file", allow_abbrev=False)
     search.add_argument("project")

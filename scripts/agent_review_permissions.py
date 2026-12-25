@@ -145,6 +145,8 @@ def grants(root: Path, project: str, role: str) -> list[list[str]]:
         tool + ["import-artifact", "--kind", "review"],
         tool + ["checkout-status"],
         tool + ["review-git", project],
+        tool + ["review-search", project],
+        tool + ["review-rom", project],
         tool + ["find-project-symbols", project],
         tool + ["trace-project", project],
         tool + ["analyze-project", project],
@@ -243,6 +245,7 @@ class Plan:
         print("Trace grants trust those changing drivers and their dependencies outside the sandbox, including drivers the agent writes during the pass; they do not constrain what the driver itself can do.")
         print("Analysis grants also execute trusted project code, including analyzers written during the pass; they are not read-only or restricted to the supplied input/output paths.")
         print("The reviewer can inspect the selected project's committed review range with review-git.")
+        print("During review, review-search scans one committed project text file and review-rom reads up to 512 bytes per call from its configured local reference ROM.")
         print("Codex requests workspace-write / on-request with user review. Only the owner may answer prompts.")
         print("Claude's permission mode, model and effort are explicit below.")
         if REQUEST_LOGGER in self.files:

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
@@ -110,6 +111,144 @@ class OperationsTests(unittest.TestCase):
                 result = self.run_command("review-git", "demo", "diff", expected=2)
                 self.assertIn(reason, result.stderr)
                 self.assertEqual(result.stdout, "")
+
+    def test_review_search_preserves_expressions_lines_and_review_head(self):
+        source = self.project / "table entries.asm"
+        source.write_bytes(b"Start:\r\n  LDA $012A\r\n  STA Slot+1\r\n.DB $C0,$C7\r\n.DB $CA\r\n")
+        state = self.ready_review()
+        source.write_text("Different local copy\n")
+        args = ("review-search", "demo", "projects/demo/table entries.asm")
+        config = self.root / "ripgrep.conf"
+        config.write_text("--invert-match\n")
+        with patch.dict(os.environ, RIPGREP_CONFIG_PATH=str(config)):
+            result = json.loads(self.run_command(*args, r"\$012[AB]|Slot\+|Missing").stdout)
+        self.assertEqual(result["review_head"], state["review_head"])
+        self.assertEqual(result["matches"], [{"line": 2, "text": "  LDA $012A"},
+                                            {"line": 3, "text": "  STA Slot+1"}])
+        data = json.loads(self.run_command(*args, r"^\.DB .*\$C[0-9]\b").stdout)
+        self.assertEqual(data["matches"], [{"line": 4, "text": ".DB $C0,$C7"}])
+        self.assertIsNone(data["next_line"])
+        self.assertEqual(json.loads(self.run_command(*args, "Different").stdout)["matches"], [])
+
+    def test_review_search_pages_and_rejects_invalid_inputs(self):
+        table = self.project / "table.csv"
+        table.write_text("row\n" * 201)
+        (self.project / "binary.txt").write_bytes(b"row\0secret")
+        link = self.project / "link.asm"
+        link.symlink_to(table.name)
+        self.ready_review()
+        link.unlink()  # The committed object is still a link.
+        (self.project / "extra.txt").write_text("row")
+        args = ("review-search", "demo", "projects/demo/table.csv")
+        page = json.loads(self.run_command(*args, "row").stdout)
+        self.assertEqual(len(page["matches"]), 200)
+        self.assertEqual(page["next_line"], 201)
+        last = json.loads(self.run_command(*args, "row", "201").stdout)
+        self.assertEqual(last["matches"], [{"line": 201, "text": "row"}])
+        self.assertIsNone(last["next_line"])
+        self.assertEqual(json.loads(self.run_command(*args, "row", "999999999999999999999").stdout)["matches"], [])
+        for path in ("../demo_extra/notes.md", "extra.txt", "link.asm", "binary.txt", "*", ".git/config"):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_command(*args[:2], "projects/demo/" + path, "row", expected=2).stdout, "")
+        for extra in (["("], [""], ["a\nb"], ["a"*513], ["row", "0"], ["--files"], ["row", "--pre", "cmd"]):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_command(*args, *extra, expected=2).stdout, "")
+
+    def test_review_search_size_limit_returns_first_unreported_line(self):
+        source = self.project / "long.md"
+        source.write_text("x" * 18000 + "\n" + "x" * 18000 + "\n" + "x" * 33000)
+        self.ready_review()
+        args = ("review-search", "demo", "projects/demo/long.md", "x")
+        self.assertEqual(json.loads(self.run_command(*args).stdout)["next_line"], 2)
+        self.assertEqual(json.loads(self.run_command(*args, "2").stdout)["next_line"], 3)
+        self.assertIn("matching line 3", self.run_command(*args, "3", expected=2).stderr)
+
+    def test_reference_name_accepts_only_one_literal_local_nes(self):
+        name = "projects/demo/reference/Test.NES"
+        self.assertEqual(review.reference_name(f"export REF_BIN='{name}' # old", "demo"), name)
+        for path in ("projects/demo_extra/reference/demo.nes", "/tmp/elsewhere.nes",
+                     "projects/demo/reference/../demo.nes", "projects/demo/reference/sub/demo.nes",
+                     "projects/demo/tmp/demo.nes", "projects/demo/reference/demo.txt",
+                     "projects/demo/reference/$NAME.nes"):
+            with self.subTest(path=path), self.assertRaises(review.UserError):
+                review.reference_name(f'REF_NES="{path}"', "demo")
+        for config in ("", f"REF_NES={name}\nREF_BIN={name}", f"REF_NES={name} ; exit 0"):
+            with self.subTest(config=config), self.assertRaises(review.UserError):
+                review.reference_name(config, "demo")
+
+    def test_review_rom_never_sources_project_configuration(self):
+        (self.project / "project.conf").write_text("REF_NES=$(touch marker)\n")
+        self.ready_review()
+        result = self.run_command("review-rom", "demo", "0", "4", expected=2)
+        self.assertIn("literal reference", result.stderr)
+        self.assertFalse((self.root / "marker").exists())
+
+    def test_review_rom_reads_exact_configured_window_in_rereview(self):
+        conf = self.project / "project.conf"
+        conf.write_text('REF_NES="projects/demo/reference/Some Title.nes"\n')
+        state = self.ready_review()
+        review.write_state(self.root, dict(state, status="READY_FOR_REREVIEW"))
+        rom = self.project / "reference/Some Title.nes"
+        rom.parent.mkdir()
+        rom.write_bytes(b"NES\x1a" + b"\0"*12 + bytes(range(256))*2)
+        conf.write_text("REF_NES=$(touch marker)\n")
+        args = ("review-rom", "demo")
+        result = json.loads(self.run_command(*args, "0x10", "432").stdout)
+        self.assertEqual(result["review_head"], state["review_head"])
+        self.assertEqual(result["path"], "projects/demo/reference/Some Title.nes")
+        self.assertEqual([r["offset"] for r in result["rows"]], list(range(16, 448, 16)))
+        self.assertEqual(b"".join(bytes.fromhex(r["hex"]) for r in result["rows"]), rom.read_bytes()[16:448])
+        self.assertFalse((self.root / "marker").exists())
+        self.assertEqual(len(json.loads(self.run_command(*args, "16", "0x200").stdout)["rows"]), 32)
+        self.assertEqual(json.loads(self.run_command(*args, "0525", "3").stdout)["rows"],
+                         [{"offset": 525, "hex": "fd fe ff"}])
+        for extra in (["-1", "2"], ["0b11", "2"], ["0", "0"], ["0", "513"], ["527", "2"],
+                      ["0", "1", "out"], ["--repo", "other"]):
+            with self.subTest(extra=extra):
+                self.assertEqual(self.run_command(*args, *extra, expected=2).stdout, "")
+        self.assertFalse((self.root / "out").exists())
+
+    def test_review_rom_rejects_aliases_and_non_rom_files(self):
+        (self.project / "project.conf").write_text("REF_NES=projects/demo/reference/demo.nes\n")
+        self.ready_review()
+        rom = self.project / "reference/demo.nes"
+        rom.parent.mkdir()
+        other = self.root / "other"
+        other.mkdir()
+        foreign = other / rom.name
+        foreign.write_bytes(b"NES\x1a" + bytes(32))
+        args = ("review-rom", "demo", "0", "4")
+        for variant in ("missing", "wrong-header", "symlink", "hardlink", "fifo", "directory-link"):
+            with self.subTest(variant=variant):
+                rom.unlink(missing_ok=True)
+                if variant == "wrong-header":
+                    rom.write_bytes(bytes(32))
+                elif variant == "symlink":
+                    rom.symlink_to(foreign)
+                elif variant == "hardlink":
+                    os.link(foreign, rom)
+                elif variant == "fifo":
+                    os.mkfifo(rom)
+                elif variant == "directory-link":
+                    rom.parent.rmdir()
+                    rom.parent.symlink_to(other)
+                self.assertEqual(self.run_command(*args, expected=2).stdout, "")
+
+    def test_inspection_requires_current_project_ready_at_head(self):
+        (self.project / "project.conf").write_text("REF_NES=projects/demo/reference/demo.nes\n")
+        state = self.ready_review()
+        (self.project / "reference").mkdir()
+        (self.project / "reference/demo.nes").write_bytes(b"NES\x1a" + bytes(32))
+        for command in (("review-search", "demo", "projects/demo/notes.md", "note"),
+                        ("review-rom", "demo", "0", "4")):
+            for change, reason in (({"project": "demo_extra"}, "ready review"),
+                                   ({"status": "APPROVED"}, "ready review"),
+                                   ({"review_head": state["review_base"]}, "must be checked out")):
+                with self.subTest(command=command, change=change):
+                    review.write_state(self.root, dict(state, **change))
+                    result = self.run_command(*command, expected=2)
+                    self.assertIn(reason, result.stderr)
+                    self.assertEqual(result.stdout, "")
 
     def test_search_reads_whole_tokens_from_another_cwd_without_writes(self):
         before = {p.relative_to(self.root): p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
