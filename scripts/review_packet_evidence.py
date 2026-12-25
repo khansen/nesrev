@@ -10,7 +10,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from process_friction import structural_lines
+from process_friction import structural_lines, unfenced_lines
 
 
 GATES = {
@@ -32,6 +32,41 @@ MAKE_TARGETS = {**{name: name for name in GATES}, "cache-preparation": "project-
 
 class PacketError(ValueError):
     pass
+
+
+def read_index(packet: bytes) -> str:
+    """Locate review evidence in the packet without copying source lines into the handoff."""
+    # Read counts LF boundaries. Other separators can occur inside gate output.
+    lines = packet.decode("utf-8").replace("\r\n", "\n").split("\n")
+    # Packet fences start in column one. Older patches can contain a matching
+    # fence after Git's leading context space, even inside the output block.
+    outline = ("" if line.startswith((" ```", " ~~~")) else line for line in lines)
+    headings = {i: line.rstrip() for i, line in unfenced_lines(outline)
+                if line.startswith(("## ", "### "))}
+    rows = [
+        f"Packet SHA-256 {hashlib.sha256(packet).hexdigest()}",
+        "Read the original packet at these one-based line numbers.",
+        "In Project Diff, @@ gives the old and new file ranges.",
+        "A +; marks added text containing a semicolon, including possible comments.",
+        "",
+    ]
+    in_diff = in_hunk = False
+    for i, line in enumerate(lines):
+        number = i + 1
+        if i in headings:
+            in_diff = headings[i] == "### Project Diff"
+            in_hunk = False
+            rows.append(f"{number} {headings[i]}")
+        elif in_diff:
+            if line.startswith("diff --git "):
+                in_hunk = False
+                rows.append(f"{number} {line}")
+            elif header := re.match(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@", line):
+                in_hunk = True
+                rows.append(f"{number} {header[0]}")
+            elif in_hunk and line.startswith("+") and ";" in line:
+                rows.append(f"{number} +;")
+    return "\n".join(rows) + "\n"
 
 
 def section(document, title, level):

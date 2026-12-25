@@ -164,7 +164,7 @@ def review_git_guidance(root: Path, project: str) -> str:
         "With scoped pass-cycle permissions, reviewers can inspect the committed project changes. "
         f"Run `{tool} diff` for the review range, `{tool} log` for its commits, "
         f"or `{tool} show` for the review head's patch. "
-        f"Each accepts one optional file under `projects/{project}/`. "
+        f"Each command can take one file under `projects/{project}/`. "
         "Use a standalone command without pipes, Git flags or revisions."
     )
 
@@ -352,11 +352,14 @@ def validate_packet_verify_gate(root: Path, packet: str) -> None:
         raise UserError(f"packet Project Verify Gate exit status is nonzero: {status}")
 
 
-def validate_packet(root: Path, packet: str, expected_head: str, project: str | None = None) -> None:
+def validate_packet(root: Path, packet: str, expected_head: str, project: str | None = None) -> bytes:
+    data = resolve_path(root, packet).read_bytes()
+    text = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     try:
-        packet_evidence.validate_packet(resolve_path(root, packet).read_text(), expected_head, project)
+        packet_evidence.validate_packet(text, expected_head, project)
     except packet_evidence.PacketError as exc:
         raise UserError(str(exc)) from exc
+    return data
 
 
 def verdict_in_file(root: Path, review_file: str, verdict: str) -> None:
@@ -381,11 +384,19 @@ def next_actor_for(state: dict[str, Any]) -> str | None:
     return None
 
 
-def reviewer_scratch_guidance(project: str) -> str:
+def reviewer_inspection_guidance(root: Path, project: str) -> str:
     return (
+        "When a review handoff links a packet index, use it to locate evidence in the original packet. "
+        "If a heading or hunk header differs at its listed line, ignore the index and use the packet and committed range. "
+        "Use native Read with offset and limit when available. Read disjoint ranges separately "
+        "for callers, tables, ledger rows and diff hunks. Look up several literal symbols in one "
+        "find-project-symbols call, then read around the returned line numbers. Use review-git "
+        "for committed changes. Avoid shell loops, pipelines and computed ranges for these reads. "
+        "If an independent calculation or other necessary check needs permission, ask the owner "
+        "and wait. Never skip a check to reduce requests.\n\n"
+        f"{review_git_guidance(root, project)}\n\n"
         f"Keep all reviewer scratch files under `projects/{project}/tmp/`, including "
-        "drafts, extracts, notes, and temporary scripts. Read/search the original packet "
-        "and source directly when possible. Use native file-writing/editing tools to create "
+        "drafts, extracts, notes, and temporary scripts. Use native file-writing/editing tools to create "
         "or update scratch files from the outset. File-edit grants do not authorize shell "
         "writes: redirection (`>`), `mkdir`, `cp`, and `mv` may still require approval even "
         "inside that directory. Request approval for necessary shell operations; do not "
@@ -393,7 +404,7 @@ def reviewer_scratch_guidance(project: str) -> str:
     )
 
 
-def render_prompt(root: Path, state: dict[str, Any], role: str) -> str:
+def render_prompt(root: Path, state: dict[str, Any], role: str, *, index: str | None = None) -> str:
     range_text = f"{state['review_base']}..{state['review_head']}"
     packet = state.get("packet") or "(packet missing)"
     run_id = state["run_id"]
@@ -414,15 +425,14 @@ def render_prompt(root: Path, state: dict[str, Any], role: str) -> str:
             f"Run: {run_id}",
             f"Range: {range_text}",
             f"Packet: {packet}",
+            *([f"Packet index: {index} (one-based packet lines for navigation only)"] if index else []),
             f"Implementation note: {state.get('implementation_note') or '(none)'}",
             "",
             "Before reviewing, read `AGENTS.md` and follow the",
             "`Review a committed project pass` row in its Mandatory Routing Table.",
             "Load additional routed playbooks when the changed files or subsystem require them.",
             "",
-            reviewer_scratch_guidance(state["project"]),
-            "",
-            review_git_guidance(root, state["project"]),
+            reviewer_inspection_guidance(root, state["project"]),
             "",
             "Review the packet and repository read-only. Before resuming, read any",
             f"existing draft at `{draft}` and imported checkpoint at `{review_file}`.",
@@ -586,15 +596,23 @@ def render_prompt(root: Path, state: dict[str, Any], role: str) -> str:
     return "\n".join(body)
 
 
-def write_prompt(root: Path, state: dict[str, Any], role: str) -> str:
+def write_prompt(root: Path, state: dict[str, Any], role: str, *, packet: bytes | None = None) -> str:
     path = prompt_path_for(root, state, role, state["status"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_prompt(root, state, role))
+    index = None
+    if packet is not None:
+        target = path.with_suffix(".index.txt")
+        packet_path = resolve_path(root, state["packet"])
+        if any(output.exists() and output.samefile(packet_path) for output in (path, target)):
+            raise UserError("packet path conflicts with the reviewer prompt or index")
+        atomic_write(target, packet_evidence.read_index(packet))
+        index = rel(root, target)
+    path.write_text(render_prompt(root, state, role, index=index))
     state.setdefault("prompts", {})[role] = rel(root, path)
     return state["prompts"][role]
 
 
-def ensure_packet(root: Path, state: dict[str, Any], args: argparse.Namespace) -> None:
+def ensure_packet(root: Path, state: dict[str, Any], args: argparse.Namespace) -> bytes:
     if state.get("gold"):
         if state.get("allow_unresolved_lxxxx"):
             raise UserError("gold review requires strict verification")
@@ -602,13 +620,11 @@ def ensure_packet(root: Path, state: dict[str, Any], args: argparse.Namespace) -
             raise UserError("gold review requires --generate-packet, without --packet")
     if getattr(args, "packet", None):
         state["packet"] = require_file(root, args.packet, "packet")
-        validate_packet(root, state["packet"], state["review_head"], state.get("project"))
-        return
+        return validate_packet(root, state["packet"], state["review_head"], state.get("project"))
     if not getattr(args, "generate_packet", False):
         packet = state.get("packet")
         if packet and resolve_path(root, packet).exists():
-            validate_packet(root, packet, state["review_head"], state.get("project"))
-            return
+            return validate_packet(root, packet, state["review_head"], state.get("project"))
         raise UserError("packet is missing; pass --packet or --generate-packet")
 
     project = state.get("project")
@@ -619,7 +635,7 @@ def ensure_packet(root: Path, state: dict[str, Any], args: argparse.Namespace) -
     generate_packet(root, state, packet_path)
     state["packet"] = rel(root, packet_path)
     try:
-        validate_packet(root, state["packet"], state["review_head"], state.get("project"))
+        return validate_packet(root, state["packet"], state["review_head"], project)
     except UserError:
         if not state.get("gold") and not state.get("allow_unresolved_lxxxx") and packet_verify_gate_failed_on_lxxxx(
             root, state["packet"]
@@ -631,8 +647,7 @@ def ensure_packet(root: Path, state: dict[str, Any], args: argparse.Namespace) -
             )
             state["allow_unresolved_lxxxx"] = True
             generate_packet(root, state, packet_path)
-            validate_packet(root, state["packet"], state["review_head"], state.get("project"))
-            return
+            return validate_packet(root, state["packet"], state["review_head"], project)
         raise
 
 
@@ -853,11 +868,11 @@ def command_ready(args: argparse.Namespace) -> int:
             state["implementation_commit"] = head_sha
     ensure_head(root, state["review_head"])
     state["implementation_note"] = require_file(root, args.note, "implementation note")
-    ensure_packet(root, state, args)
+    packet = ensure_packet(root, state, args)
     ensure_clean_tracked(root)
     ensure_head(root, state["review_head"])
     state["status"] = "READY_FOR_REVIEW"
-    write_prompt(root, state, "reviewer")
+    write_prompt(root, state, "reviewer", packet=packet)
     write_state(root, state)
     print(f"READY_FOR_REVIEW {state['run_id']} round {state['round']}")
     return 0
@@ -945,9 +960,9 @@ def command_reready(args: argparse.Namespace) -> int:
     state["implementation_commit"] = head_sha
     if not args.packet and not args.generate_packet:
         raise UserError("reready requires --packet or --generate-packet for the updated head")
-    ensure_packet(root, state, args)
+    packet = ensure_packet(root, state, args)
     state["status"] = "READY_FOR_REREVIEW"
-    write_prompt(root, state, "reviewer")
+    write_prompt(root, state, "reviewer", packet=packet)
     write_state(root, state)
     print(f"READY_FOR_REREVIEW {state['run_id']} round {state['round']}")
     return 0

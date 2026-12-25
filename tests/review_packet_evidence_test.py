@@ -16,6 +16,45 @@ HEAD = "a" * 40
 
 
 class PacketTests(unittest.TestCase):
+    def test_index_counts_only_lf_in_output_and_diff_text(self):
+        for separator in ("\f", "\v", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029", "\r"):
+            with self.subTest(separator=repr(separator)):
+                lines = [
+                    "output" + separator + "## False heading", "### Project Diff", "```text",
+                    "@@ -1 +1 @@", "+text" + separator + "; remark", "```", "## Required Gate Summary",
+                ]
+                index = evidence.read_index("\n".join(lines).encode())
+                self.assertEqual([s for s in index.split("\n") if s[:1].isdigit()], [
+                    "2 ### Project Diff", "4 @@ -1 +1 @@", "5 +;", "7 ## Required Gate Summary",
+                ])
+
+    def test_old_diff_context_fence_cannot_hide_the_next_section(self):
+        packet = (
+            "### Project Diff\n```text\n@@ -10,2 +10,2 @@\n ```\n-old\n+; change\n```\n"
+            "### Review Ledger Deltas\n```text\n@@ -10 +10 @@\n+; duplicate\n```\n"
+        )
+        index = evidence.read_index(packet.encode()).splitlines()
+        self.assertIn("8 ### Review Ledger Deltas", index)
+        self.assertEqual([s for s in index if s.endswith(" +;")], ["6 +;"])
+
+    def test_read_index_points_into_the_project_diff_only(self):
+        lines = [
+            "## Range Summary", "### Project Diff", "```sh", "git diff", "```",
+            "````text", "diff --git a/path with spaces b/path with spaces", "+++ b/path;name",
+            "@@ -1 +1,3 @@ Entry", "-; old", "+; new", "+  RTS ; inline", " context ;",
+            "diff --git a/second b/second", "@@ -5,2 +5,0 @@", "-old", "-line", "````",
+            "### Review Ledger Deltas", "```text", "### Project Diff", "diff --git a/dup b/dup",
+            "@@ -1 +1 @@", "+; duplicate", "```", "## Required Gate Summary",
+        ]
+        for newline in ("\n", "\r\n"):
+            result = evidence.read_index(newline.join(lines).encode())
+            self.assertEqual([s for s in result.splitlines() if s and s[0].isdigit()], [
+                "1 ## Range Summary", "2 ### Project Diff",
+                "7 diff --git a/path with spaces b/path with spaces",
+                "9 @@ -1 +1,3 @@", "11 +;", "12 +;", "14 diff --git a/second b/second",
+                "15 @@ -5,2 +5,0 @@", "19 ### Review Ledger Deltas", "26 ## Required Gate Summary",
+            ])
+
     def test_complete_packet_passes(self):
         evidence.validate_packet(packet(HEAD), HEAD, "demo")
 

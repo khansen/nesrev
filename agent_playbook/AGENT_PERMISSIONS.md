@@ -69,6 +69,7 @@ behaviors follow the native
 [Codex rules](https://developers.openai.com/codex/rules) and
 [Claude permissions](https://code.claude.com/docs/en/permissions) mechanisms.
 
+<a id="observing-permission-requests"></a>
 ## Observing permission requests
 
 With fresh consent, the launcher adds two [Claude hooks](https://code.claude.com/docs/en/hooks#permissionrequest)
@@ -148,6 +149,26 @@ Direct `git branch`, `git config` and `git worktree` still prompt, including
 read-only forms: a narrower allow cannot override a matching Codex prompt rule.
 Use the approved inspection command from the outset; it accepts no arbitrary
 Git options, paths or command suffixes.
+
+### Inspect a review without shell pipelines
+
+Every new review and re-review prompt links a `.index.txt` beside the
+prompt. It lists the packet hash and one-based packet lines for sections,
+file changes and diff hunks. Within Project Diff, `+;` points to additions
+containing a semicolon. This text search can include strings or prose.
+Check the original lines in context. For example, if the index says
+`450 @@ -20,4 +30,6 @@`, read the packet around line 450 and the new file
+around line 30. If a heading or hunk header differs at its listed line,
+the index is stale. A restart reuses the saved prompt. For older prompts
+or a missing or stale index, inspect the original packet and committed range.
+The index supplies no evidence of correctness or review coverage.
+
+With native Read, use an offset and limit for each separate window of
+callers, tables, inventory rows or comments. Use the symbol helper below
+to find multiple sites in one call, then read those windows directly.
+Use standalone commands from the start. If a necessary check such as an
+independent calculation needs approval, wait for the owner. Preserve the
+check even when measuring [permission requests](#observing-permission-requests).
 
 During review or re-review, use the guide's `review-git <slug>` command
 with `diff` for the committed review range, `log` for its project commits,
