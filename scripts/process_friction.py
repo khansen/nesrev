@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -70,8 +71,13 @@ def empty_candidate(text: str) -> bool:
 
 def structural_lines(text: str):
     """Yield Markdown line indices and text outside fenced examples."""
+    yield from unfenced_lines(text.splitlines(keepends=True))
+
+
+def unfenced_lines(lines: Iterable[str]):
+    """Keep the caller's line numbering when skipping Markdown fences."""
     fence = None
-    for index, line in enumerate(text.splitlines(keepends=True)):
+    for index, line in enumerate(lines):
         match = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line.rstrip("\r\n"))
         if fence is not None:
             if match and match[1][0] == fence[0] and len(match[1]) >= len(fence) and not match[2].strip():

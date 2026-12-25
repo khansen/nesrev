@@ -164,7 +164,7 @@ def review_git_guidance(root: Path, project: str) -> str:
         "With scoped pass-cycle permissions, reviewers can inspect the committed project changes. "
         f"Run `{tool} diff` for the review range, `{tool} log` for its commits, "
         f"or `{tool} show` for the review head's patch. "
-        f"For a smaller diff, append one file under `projects/{project}/`. "
+        f"Each command can take one file under `projects/{project}/`. "
         "Use a standalone command without pipes, Git flags or revisions."
     )
 
@@ -387,6 +387,7 @@ def next_actor_for(state: dict[str, Any]) -> str | None:
 def reviewer_inspection_guidance(root: Path, project: str) -> str:
     return (
         "When a review handoff links a packet index, use it to locate evidence in the original packet. "
+        "If a heading or hunk header differs at its listed line, ignore the index and use the packet and committed range. "
         "Use native Read with offset and limit when available. Read disjoint ranges separately "
         "for callers, tables, ledger rows and diff hunks. Look up several literal symbols in one "
         "find-project-symbols call, then read around the returned line numbers. Use review-git "
@@ -601,7 +602,8 @@ def write_prompt(root: Path, state: dict[str, Any], role: str, *, packet: bytes 
     index = None
     if packet is not None:
         target = path.with_suffix(".index.txt")
-        if resolve_path(root, state["packet"]).resolve() in (target.resolve(), path.resolve()):
+        packet_path = resolve_path(root, state["packet"])
+        if any(output.exists() and output.samefile(packet_path) for output in (path, target)):
             raise UserError("packet path conflicts with the reviewer prompt or index")
         atomic_write(target, packet_evidence.read_index(packet))
         index = rel(root, target)

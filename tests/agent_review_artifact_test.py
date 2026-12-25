@@ -324,6 +324,7 @@ class CheckpointTests(unittest.TestCase):
             prompt_path = self.root / self.current()["prompts"]["reviewer"]
             prompt = prompt_path.read_text()
             self.assertIn("Read with offset and limit", prompt)
+            self.assertIn("ignore the index and use the packet and committed range", prompt)
             self.assertIn("several literal symbols", prompt)
             self.assertIn("ask the owner and wait", prompt)
             self.assertIn("Never skip a check", prompt)
@@ -356,6 +357,38 @@ class CheckpointTests(unittest.TestCase):
         with self.assertRaisesRegex(review.UserError, "packet path conflicts"):
             review.write_prompt(self.root, state, "reviewer", packet=original)
         self.assertEqual(target.read_bytes(), original)
+
+    def test_packet_aliases_are_refused_before_either_reviewer_output_changes(self):
+        state = self.current()
+        prompt = self.root / state["prompts"]["reviewer"]
+        index = prompt.with_suffix(".index.txt")
+        original = self.packet.read_bytes()
+        for target in (prompt, index):
+            with self.subTest(output=target.name):
+                target.unlink()
+                target.hardlink_to(self.packet)
+                before = (prompt.read_bytes(), index.read_bytes())
+                with self.assertRaisesRegex(review.UserError, "packet path conflicts"):
+                    review.write_prompt(self.root, state, "reviewer", packet=original)
+                self.assertEqual((prompt.read_bytes(), index.read_bytes()), before)
+                self.assertEqual(self.packet.read_bytes(), original)
+                target.unlink()
+                target.write_text("separate output")
+
+    def test_case_variant_of_index_cannot_replace_packet(self):
+        state = self.current()
+        target = (self.root / state["prompts"]["reviewer"]).with_suffix(".index.txt")
+        variant = target.with_name(target.name.upper())
+        original = self.packet.read_bytes()
+        variant.write_bytes(original)
+        state["packet"] = review.require_file(self.root, str(variant), "packet")
+        if variant.samefile(target):
+            with self.assertRaisesRegex(review.UserError, "packet path conflicts"):
+                review.write_prompt(self.root, state, "reviewer", packet=original)
+        else:
+            review.write_prompt(self.root, state, "reviewer", packet=original)
+            self.assertIn(hashlib.sha256(original).hexdigest(), target.read_text())
+        self.assertEqual(variant.read_bytes(), original)
 
     def test_generated_checkpoint_command_keeps_both_review_states_pending(self):
         for round_number in (1, 2):

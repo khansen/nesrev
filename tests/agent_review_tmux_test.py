@@ -384,7 +384,8 @@ class LauncherTests(unittest.TestCase):
             self.assertIn("several literal symbols", prompt)
             self.assertIn(review.script_command(self.root) + " find-project-symbols demo", prompt)
             self.assertIn(review.script_command(self.root) + " review-git demo diff", prompt)
-            self.assertIn("one file under `projects/demo/`", prompt)
+            self.assertIn("Each command can take one file under `projects/demo/`", prompt)
+            self.assertIn("ignore the index and use the packet and committed range", prompt)
             self.assertIn("ask the owner and wait", prompt)
             self.assertIn("Never skip a check", prompt)
 

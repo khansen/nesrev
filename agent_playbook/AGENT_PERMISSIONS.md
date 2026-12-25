@@ -158,8 +158,9 @@ file changes and diff hunks. Within Project Diff, `+;` points to additions
 containing a semicolon. This text search can include strings or prose.
 Check the original lines in context. For example, if the index says
 `450 @@ -20,4 +30,6 @@`, read the packet around line 450 and the new file
-around line 30. A restart reuses the saved prompt. For older prompts or
-a missing or stale index, inspect the original packet and committed range.
+around line 30. If a heading or hunk header differs at its listed line,
+the index is stale. A restart reuses the saved prompt. For older prompts
+or a missing or stale index, inspect the original packet and committed range.
 The index supplies no evidence of correctness or review coverage.
 
 With native Read, use an offset and limit for each separate window of

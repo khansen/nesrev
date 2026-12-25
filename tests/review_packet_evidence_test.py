@@ -16,6 +16,18 @@ HEAD = "a" * 40
 
 
 class PacketTests(unittest.TestCase):
+    def test_index_counts_only_lf_in_output_and_diff_text(self):
+        for separator in ("\f", "\v", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029", "\r"):
+            with self.subTest(separator=repr(separator)):
+                lines = [
+                    "output" + separator + "## False heading", "### Project Diff", "```text",
+                    "@@ -1 +1 @@", "+text" + separator + "; remark", "```", "## Required Gate Summary",
+                ]
+                index = evidence.read_index("\n".join(lines).encode())
+                self.assertEqual([s for s in index.split("\n") if s[:1].isdigit()], [
+                    "2 ### Project Diff", "4 @@ -1 +1 @@", "5 +;", "7 ## Required Gate Summary",
+                ])
+
     def test_old_diff_context_fence_cannot_hide_the_next_section(self):
         packet = (
             "### Project Diff\n```text\n@@ -10,2 +10,2 @@\n ```\n-old\n+; change\n```\n"
