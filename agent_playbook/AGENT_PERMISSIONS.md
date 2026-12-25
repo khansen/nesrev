@@ -24,8 +24,10 @@ response publication. Both roles
 receive `checkout-status` for live inspection and `find-project-symbols` for
 source searches without shell loops, plus `trace-project` and `analyze-project`
 for project evidence tools.
-The reviewer receives `review-git`, `approve`, `request-changes`, `status`,
-and review publication. Claude file-edit grants cover the selected
+The reviewer receives `review-git`, `review-search`, `review-rom`, `approve`,
+`request-changes`, `status`, and review publication. The two new inspection
+commands require fresh consent on the next managed launch. They add no
+general shell, ripgrep or hex dump grant. Claude file-edit grants cover the selected
 project for the implementer and only its `tmp` directory for the reviewer.
 Codex requests `workspace-write`, `on-request`, and human approval review. Managed
 Claude roles require explicit model and effort options and default to manual
@@ -188,8 +190,32 @@ command instead of a compound shell loop. It accepts 1–64 literal whole-symbol
 tokens and one explicit UTF-8 project file, prints matching lines as JSON,
 and writes nothing. Paths outside the selected project, symlinks, directories,
 and shell/regex expressions are refused. No matches is a successful empty
-result. For other text searches, use available `rg` or `grep` under the existing
-permission policy. Other analysis commands can still require approval.
+result.
+
+For expressions and ROM bytes during review or re-review, use the following
+standalone commands after the checkout-specific prefix in the guide. Both
+check the selected project and require the reviewed head to be checked out.
+
+- `review-search demo projects/demo/asm/demo.asm 'Slot\+|\$01[AB]0'`
+  searches the committed file with ripgrep's default regex engine. Quote
+  the expression as a single argument. No ripgrep options or user config
+  apply. Supply one regular UTF-8 text file up to 16 MiB and a single-line
+  expression up to 512 characters. Results give one-based lines, with
+  up to 200 matches per page and a size limit. If `next_line` is a number,
+  append it after the expression and repeat until it is null. An empty
+  result means no matches in the remaining range. Use this for spelling
+  and navigation. Get assembler facts from [structured output](TOOLING.md#rule-one-structured-output).
+- `review-rom demo 0x210 32` reads 32 bytes from the local reference in
+  16-byte hex rows. Offsets start at the first byte of the file, including
+  the iNES header and any trainer. Supply a decimal or hexadecimal offset
+  and a length of 1–512 bytes wholly inside the file. The committed
+  `project.conf` must give one literal `REF_NES` (legacy `REF_BIN`) under
+  `projects/demo/reference/`. The reader takes no path, executes no config,
+  and refuses links. Its head identifies the configuration. The ROM remains
+  a local input. Use the verification gate to establish parity.
+
+If a necessary inspection falls outside these commands, follow the existing
+approval policy. Never omit the check or switch modes to avoid a prompt.
 
 Both roles use `trace-project <slug> run_<scenario>.py -- <arguments>`
 for desktop captures and `analyze-project <slug> analyze_<scenario>.py -- <arguments>`

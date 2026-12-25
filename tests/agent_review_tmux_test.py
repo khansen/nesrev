@@ -378,7 +378,15 @@ class LauncherTests(unittest.TestCase):
         implementer, reviewer = [shlex.split(c[-1])[-1] for c in self.calls() if c[0] == "respawn-pane"]
         self.assertNotIn("review-git demo", implementer)
         guide = (self.root / ".agents/permissions/commands.md").read_text()
-        for prompt in (reviewer, guide):
+        for command in ("review-search", "review-rom"):
+            self.assertNotIn(command, implementer)
+        turns = [review.render_prompt(self.root, dict(project="demo", run_id="demo-pass", round=n,
+                    max_rounds=3, status=status, review_base="base", review_head="head"), "reviewer")
+                 for n, status in enumerate(("READY_FOR_REVIEW", "READY_FOR_REREVIEW"), 1)]
+        for prompt in (reviewer, guide, *turns):
+            self.assertIn(review.script_command(self.root) + " review-search demo", prompt)
+            self.assertIn(review.script_command(self.root) + " review-rom demo", prompt)
+            self.assertNotIn("use available rg or grep", prompt)
             self.assertIn("Read with offset and limit", prompt)
             self.assertIn("disjoint ranges", prompt)
             self.assertIn("several literal symbols", prompt)
