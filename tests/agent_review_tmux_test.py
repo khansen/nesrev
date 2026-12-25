@@ -371,6 +371,23 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("--repo", self.config().with_name("task.md").read_text())
         self.assertTrue((self.root / ".codex/rules/nesrev-pass-cycle.rules").is_file())
 
+    def test_reviewer_inspection_is_delivered_by_default_without_an_operator_reminder(self):
+        self.permission_agents()
+        with patch("builtins.input", return_value="yes"):
+            self.launch()
+        implementer, reviewer = [shlex.split(c[-1])[-1] for c in self.calls() if c[0] == "respawn-pane"]
+        self.assertNotIn("review-git demo", implementer)
+        guide = (self.root / ".agents/permissions/commands.md").read_text()
+        for prompt in (reviewer, guide):
+            self.assertIn("Read with offset and limit", prompt)
+            self.assertIn("disjoint ranges", prompt)
+            self.assertIn("several literal symbols", prompt)
+            self.assertIn(review.script_command(self.root) + " find-project-symbols demo", prompt)
+            self.assertIn(review.script_command(self.root) + " review-git demo diff", prompt)
+            self.assertIn("one file under `projects/demo/`", prompt)
+            self.assertIn("ask the owner and wait", prompt)
+            self.assertIn("Never skip a check", prompt)
+
     def test_managed_claude_requires_model_and_effort_before_startup(self):
         self.permission_agents()
         for field in ("reviewer_model", "reviewer_effort"):

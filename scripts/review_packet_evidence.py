@@ -34,6 +34,40 @@ class PacketError(ValueError):
     pass
 
 
+def read_index(packet: bytes) -> str:
+    """Locate review evidence in the packet without copying source lines into the handoff."""
+    text = packet.decode("utf-8")
+    # Packet fences start in column one. Older patches can contain a matching
+    # fence after Git's leading context space, even inside the output block.
+    outline = re.sub(r"(?m)^ (?=`{3,}|~{3,})", "|", text)
+    headings = {i: line.rstrip() for i, line in structural_lines(outline)
+                if line.startswith(("## ", "### "))}
+    rows = [
+        f"Packet SHA-256 {hashlib.sha256(packet).hexdigest()}",
+        "Read the original packet at these one-based line numbers.",
+        "In Project Diff, @@ gives the old and new file ranges.",
+        "A +; marks added text containing a semicolon, including possible comments.",
+        "",
+    ]
+    in_diff = in_hunk = False
+    for i, line in enumerate(text.splitlines()):
+        number = i + 1
+        if i in headings:
+            in_diff = headings[i] == "### Project Diff"
+            in_hunk = False
+            rows.append(f"{number} {headings[i]}")
+        elif in_diff:
+            if line.startswith("diff --git "):
+                in_hunk = False
+                rows.append(f"{number} {line}")
+            elif header := re.match(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@", line):
+                in_hunk = True
+                rows.append(f"{number} {header[0]}")
+            elif in_hunk and line.startswith("+") and ";" in line:
+                rows.append(f"{number} +;")
+    return "\n".join(rows) + "\n"
+
+
 def section(document, title, level):
     lines = document.splitlines(keepends=True)
     headings = []

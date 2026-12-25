@@ -181,7 +181,7 @@ def bootstrap(role: str, project: str, root: Path, task_path: Path, permission_m
         f"Read {task_path} for the task scope and any operator-defined pass limit; "
         "its implementation steps belong to the implementer. "
         "Publish review artifacts and verdict state through the review handoff tools. "
-        f"{review.reviewer_scratch_guidance(project)} "
+        f"{review.reviewer_inspection_guidance(root, project)} "
         "Intake approval requires processing supplied references or documenting the user's explicit "
         "manual waiver; an empty folder alone does not justify skipping references. "
         "Every semantic review checks the reference scope, source inventory, crosswalk mappings, and "
