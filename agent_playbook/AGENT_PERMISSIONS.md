@@ -173,6 +173,12 @@ the index is stale. A restart reuses the saved prompt. For older prompts
 or a missing or stale index, inspect the original packet and committed range.
 The index supplies no evidence of correctness or review coverage.
 
+For shared headings, open the linked `.playbooks.txt` with native Read.
+Its first lines give the index range for each tracked top-level playbook.
+Within each range, the numbers locate headings and anchors in the original
+file. Read the required playbooks directly, including when an older prompt
+lacks the index or an entry has moved.
+
 With native Read, use an offset and limit for each separate window of
 callers, tables, inventory rows or comments. Use the symbol helper below
 to find multiple sites in one call, then read those windows directly.
@@ -213,6 +219,9 @@ check the selected project and require the reviewed head to be checked out.
   append it after the expression and repeat until it is null. An empty
   result means no matches in the remaining range. Use this for spelling
   and navigation. Get assembler facts from [structured output](TOOLING.md#rule-one-structured-output).
+- `review-search demo projects/demo/docs/reverse_engineering/inventory/deferrals.csv ',closed$'`
+  finds closed rows in the committed ledger. The same command searches project
+  documentation and other UTF-8 text files.
 - `review-rom demo 0x210 32` reads 32 bytes from the local reference in
   16-byte hex rows. Offsets start at the first byte of the file, including
   the iNES header and any trainer. Supply a decimal or hexadecimal offset

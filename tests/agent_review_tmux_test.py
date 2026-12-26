@@ -387,6 +387,9 @@ class LauncherTests(unittest.TestCase):
                  for n, status in enumerate(("READY_FOR_REVIEW", "READY_FOR_REREVIEW"), 1)]
         for prompt in (reviewer, guide, *turns):
             self.assertIn(review.script_command(self.root) + " review-search demo", prompt)
+            self.assertIn(review.script_command(self.root) + " review-search demo "
+                          "projects/demo/docs/reverse_engineering/inventory/deferrals.csv ',closed$'", prompt)
+            self.assertIn("playbook index", prompt)
             self.assertIn(review.script_command(self.root) + " review-rom demo", prompt)
             self.assertIn(review.script_command(self.root) + " review-analogue demo search 'PATTERN'", prompt)
             self.assertIn(review.script_command(self.root) + " review-analogue demo compare OFFSET LENGTH", prompt)

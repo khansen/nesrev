@@ -248,6 +248,12 @@ class CheckpointTests(unittest.TestCase):
         self.source = self.root / "projects/demo/source.asm"
         self.source.parent.mkdir(parents=True)
         self.source.write_text("Entry:\n  RTS\n")
+        self.playbooks = self.root / "agent_playbook"
+        self.playbooks.mkdir()
+        (self.playbooks / "ASM_STYLE.md").write_text("# Style\n## Names\n")
+        self.audit = self.playbooks / "REVIEW_AUDITS.md"
+        self.audit.write_text('# Review\nText\u2028here\n<a id="audit"></a>\n## Audit\n```\n# Example\n```\n#### Evidence\n')
+        (self.playbooks / "QUALITY_REVIEW.md").symlink_to(self.audit.name)
         self.git("add", ".")
         self.git("commit", "-qm", "Initial fixture")
         self.base = self.git("rev-parse", "HEAD").strip()
@@ -319,6 +325,35 @@ class CheckpointTests(unittest.TestCase):
         response.write_text("F1 fixed. Operator instruction: stop after pass 1.\n")
         self.command("reready", "--response", str(response), "--head", self.head, "--packet", str(self.packet))
 
+    def test_reviewers_get_playbook_lines_without_examples_links_or_drafts(self):
+        def check_index():
+            prompt = self.root / self.current()["prompts"]["reviewer"]
+            index = prompt.with_suffix(".playbooks.txt")
+            self.assertIn(f"Playbook index: {index.relative_to(self.root)} ", prompt.read_text())
+            lines = index.read_text().splitlines()
+            for entry, name, expected in (
+                (lines[1], "agent_playbook/ASM_STYLE.md", ["1 # Style", "2 ## Names"]),
+                (lines[2], "agent_playbook/REVIEW_AUDITS.md",
+                 ["1 # Review", '3 <a id="audit"></a>', "4 ## Audit", "8 #### Evidence"]),
+            ):
+                bounds, path = entry.split()
+                self.assertEqual(path, name)
+                start, end = map(int, bounds.split("-"))
+                self.assertEqual(lines[start - 1:end], [name, *expected])
+            self.assertEqual(end, len(lines))
+            return index
+
+        first = check_index()
+        original = first.read_bytes()
+        self.publish_checkpoint_from_prompt()
+        (self.playbooks / "DRAFT.md").write_text("# Private\n")
+        self.reready()
+        second = check_index()
+        self.assertNotEqual(first, second)
+        self.assertEqual(first.read_bytes(), original)
+        feedback = self.root / self.current()["prompts"]["implementer"]
+        self.assertFalse(feedback.with_suffix(".playbooks.txt").exists())
+
     def test_each_reviewer_gets_an_index_for_their_packet_and_the_first_stays_frozen(self):
         def check_index():
             prompt_path = self.root / self.current()["prompts"]["reviewer"]
@@ -358,19 +393,20 @@ class CheckpointTests(unittest.TestCase):
             review.write_prompt(self.root, state, "reviewer", packet=original)
         self.assertEqual(target.read_bytes(), original)
 
-    def test_packet_aliases_are_refused_before_either_reviewer_output_changes(self):
+    def test_packet_aliases_are_refused_before_any_reviewer_output_changes(self):
         state = self.current()
         prompt = self.root / state["prompts"]["reviewer"]
         index = prompt.with_suffix(".index.txt")
         original = self.packet.read_bytes()
-        for target in (prompt, index):
+        outputs = (prompt, index, prompt.with_suffix(".playbooks.txt"))
+        for target in outputs:
             with self.subTest(output=target.name):
                 target.unlink()
                 target.hardlink_to(self.packet)
-                before = (prompt.read_bytes(), index.read_bytes())
+                before = [path.read_bytes() for path in outputs]
                 with self.assertRaisesRegex(review.UserError, "packet path conflicts"):
                     review.write_prompt(self.root, state, "reviewer", packet=original)
-                self.assertEqual((prompt.read_bytes(), index.read_bytes()), before)
+                self.assertEqual([path.read_bytes() for path in outputs], before)
                 self.assertEqual(self.packet.read_bytes(), original)
                 target.unlink()
                 target.write_text("separate output")

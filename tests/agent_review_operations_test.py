@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import selectors
+import shlex
 import signal
 import subprocess
 import sys
@@ -131,6 +132,21 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(data["matches"], [{"line": 4, "text": ".DB $C0,$C7"}])
         self.assertIsNone(data["next_line"])
         self.assertEqual(json.loads(self.run_command(*args, "Different").stdout)["matches"], [])
+
+    def test_review_search_inventory_example_reads_the_committed_ledger(self):
+        ledger = self.project / "docs/reverse_engineering/inventory/deferrals.csv"
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text("topic,status\nflags,closed\nmodes,open\n")
+        state = self.ready_review()
+        ledger.write_text("local,closed\n")
+        guide = review.reviewer_inspection_guidance(self.root, "demo")
+        examples = [part for part in guide.split("`") if "deferrals.csv" in part]
+        self.assertEqual(len(examples), 1)
+        args = shlex.split(examples[0])
+        self.assertEqual(args[:len(self.command)], self.command)
+        result = json.loads(self.run_command(*args[len(self.command):]).stdout)
+        self.assertEqual(result["review_head"], state["review_head"])
+        self.assertEqual(result["matches"], [{"line": 2, "text": "flags,closed"}])
 
     def test_review_search_pages_and_rejects_invalid_inputs(self):
         table = self.project / "table.csv"
