@@ -380,7 +380,7 @@ class LauncherTests(unittest.TestCase):
         implementer, reviewer = [shlex.split(c[-1])[-1] for c in self.calls() if c[0] == "respawn-pane"]
         self.assertNotIn("review-git demo", implementer)
         guide = (self.root / ".agents/permissions/commands.md").read_text()
-        for command in ("review-search", "review-rom"):
+        for command in ("review-search", "review-rom", "review-analogue"):
             self.assertNotIn(command, implementer)
         turns = [review.render_prompt(self.root, dict(project="demo", run_id="demo-pass", round=n,
                     max_rounds=3, status=status, review_base="base", review_head="head"), "reviewer")
@@ -388,6 +388,9 @@ class LauncherTests(unittest.TestCase):
         for prompt in (reviewer, guide, *turns):
             self.assertIn(review.script_command(self.root) + " review-search demo", prompt)
             self.assertIn(review.script_command(self.root) + " review-rom demo", prompt)
+            self.assertIn(review.script_command(self.root) + " review-analogue demo search 'PATTERN'", prompt)
+            self.assertIn(review.script_command(self.root) + " review-analogue demo compare OFFSET LENGTH", prompt)
+            self.assertIn("Check truncated", prompt)
             self.assertNotIn("use available rg or grep", prompt)
             self.assertIn("Read with offset and limit", prompt)
             self.assertIn("disjoint ranges", prompt)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Real subprocess coverage for scoped inspection, trace dispatch, and smoke input."""
 
+import hashlib
 import json
 import os
 import selectors
@@ -16,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import agent_review as review
 import agent_review_smoke as smoke
+import nes_graphics
 
 
 class OperationsTests(unittest.TestCase):
@@ -46,23 +48,23 @@ class OperationsTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
-    def ready_review(self):
-        def commit(subject):
-            subprocess.run(["git", "add", "projects"], cwd=self.root, check=True)
-            subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
-                            "commit", "--no-gpg-sign", "-qm", subject], cwd=self.root, check=True)
-            return review.git_commit("HEAD", self.root)
+    def commit(self, subject):
+        subprocess.run(["git", "add", "projects"], cwd=self.root, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                        "commit", "--no-gpg-sign", "-qm", subject], cwd=self.root, check=True)
+        return review.git_commit("HEAD", self.root)
 
+    def ready_review(self):
         other = self.root / "projects/demo_extra"
         other.mkdir()
         (other / "project.conf").write_text("PROJECT=demo_extra\n")
-        base = commit("initial")
+        base = self.commit("initial")
         self.source.write_text("FirstChange:\n")
-        commit("first change")
+        self.commit("first change")
         self.source.write_text("SecondChange:\n")
         (self.project / "notes.md").write_text("Project note\n")
         (other / "notes.md").write_text("Other project\n")
-        head = commit("second change")
+        head = self.commit("second change")
         state = dict(project="demo", status="READY_FOR_REVIEW", run_id="demo-pass",
                      review_base=base, review_head=head)
         review.write_state(self.root, state)
@@ -234,13 +236,207 @@ class OperationsTests(unittest.TestCase):
                     rom.parent.symlink_to(other)
                 self.assertEqual(self.run_command(*args, expected=2).stdout, "")
 
+    def prepare_analogue(self):
+        self.card = self.project / "docs/reverse_engineering/PROGRESS_SCORECARD.md"
+        self.card.parent.mkdir(parents=True)
+        self.card.write_text("| pass_id | notes |\n| 1 | Analogue: prior (compare tables) |\n"
+                             "| 2 | Analogue: demo_extra (later) |\n")
+        self.prior = self.root / "projects/prior"
+        self.asm = self.prior / "asm/Source File.asm"
+        self.asm.parent.mkdir(parents=True)
+        self.asm.write_text("Table:\n" + "  .DB $02\n" * 201)
+        self.config = self.prior / "project.conf"
+        self.config.write_text('ASM_FILE="projects/prior/asm/Source File.asm"\n'
+                               'REF_BIN=projects/prior/reference/b.nes\n')
+        (self.project / "project.conf").write_text("REF_NES=projects/demo/reference/a.nes\n")
+        self.active_rom = self.project / "reference/a.nes"
+        self.prior_rom = self.prior / "reference/b.nes"
+
+    def write_roms(self):
+        for path in (self.active_rom, self.prior_rom):
+            path.parent.mkdir()
+        # A trainer on one side only. Keep decoys in CHR and the trailing bytes.
+        self.active_rom.write_bytes(b"NES\x1a\x01\x00\x04" + bytes(9 + 512)
+                                    + b"ABANONE" + bytes(16384 - 7))
+        self.prior_rom.write_bytes(b"NES\x1a\x01\x01" + bytes(10) + b"ABABA" + bytes(16384 - 8)
+                                   + b"ABA" + b"NONE" + bytes(8192 - 4) + b"NONE")
+
+    def test_analogue_search_uses_only_committed_selector_config_and_source(self):
+        self.prepare_analogue()
+        self.card.write_text(self.card.read_text() + "\n| pass_id | notes |\n| 3 | later work |\n")
+        state = self.ready_review()
+        self.card.write_text("Analogue: demo_extra (changed)")
+        self.config.write_text("ASM_FILE=$(touch marker)\n")
+        self.asm.write_text("uncommitted\n")
+        args = ("review-analogue", "demo", "search")
+        page = json.loads(self.run_command(*args, r"(?i)missing|\$02").stdout)
+        self.assertEqual(page["path"], "projects/prior/asm/Source File.asm")
+        self.assertEqual(page["review_head"], state["review_head"])
+        self.assertEqual(len(page["matches"]), 200)
+        self.assertEqual(page["next_line"], 202)
+        last = json.loads(self.run_command(*args, r"\$02", "202").stdout)
+        self.assertEqual(last["matches"], [{"line": 202, "text": "  .DB $02"}])
+        self.assertIsNone(last["next_line"])
+        self.assertEqual(json.loads(self.run_command(*args, "uncommitted").stdout)["matches"], [])
+        self.assertFalse((self.root / "marker").exists())
+        self.run_command("review-search", "demo", page["path"], "Table", expected=2)
+        for extra in (("--files",), ("Table", "--pre", "cmd"), ("projects/demo/notes.md", "Table"),
+                      ("x" * 513,), ("Table", "0")):
+            self.assertEqual(self.run_command(*args, *extra, expected=2).stdout, "")
+
+    def test_analogue_compare_reports_overlaps_last_byte_and_no_match_in_rereview(self):
+        self.prepare_analogue()
+        state = self.ready_review()
+        review.write_state(self.root, dict(state, status="READY_FOR_REREVIEW"))
+        self.write_roms()
+        self.config.write_text("REF_NES=projects/demo/reference/a.nes\n")
+        args = ("review-analogue", "demo", "compare")
+        result = json.loads(self.run_command(*args, "0x210", "3", "531", "4", "16911", "1").stdout)
+        self.assertEqual(result["review_head"], state["review_head"])
+        for key, project, file, start in (("source", "demo", self.active_rom, 528),
+                                          ("analogue", "prior", self.prior_rom, 16)):
+            program = file.read_bytes()[start:start + 16384]
+            self.assertEqual(result[key], dict(project=project, prg_start=start, prg_bytes=16384,
+                                               prg_sha256=hashlib.sha256(program).hexdigest()))
+        hit, absent, many = result["spans"]
+        self.assertEqual(hit, dict(offset=528, length=3, match_offsets=[16, 18, 16397], truncated=False))
+        self.assertEqual(absent, dict(offset=531, length=4, match_offsets=[], truncated=False))
+        self.assertEqual(many, dict(offset=16911, length=1, match_offsets=list(range(21, 37)), truncated=True))
+        self.prior_rom.write_bytes(b"NES\x1a\x01\x00\x04" + bytes(9) + b"ABA" + bytes(509)
+                                   + b"ABA" * 16 + bytes(16384 - 48))
+        exact = json.loads(self.run_command(*args, "528", "3").stdout)["spans"][0]
+        self.assertEqual(exact["match_offsets"], list(range(528, 576, 3)))
+        self.assertFalse(exact["truncated"])
+
+    def test_analogue_compare_rejects_out_of_prg_and_excessive_requests_atomically(self):
+        self.prepare_analogue()
+        self.ready_review()
+        self.write_roms()
+        args = ("review-analogue", "demo", "compare")
+        for spans in ([], ["528"], ["0", "1"], ["527", "2"], ["528", "3", "16911", "2"],
+                      ["528", "0"], ["528", "513"], ["528", "512"] * 9, ["528", "1"] * 33,
+                      ["528", "3", "--repo", "other"], ["-1", "2"], ["demo_extra", "2"]):
+            with self.subTest(spans=spans[:4]):
+                self.assertEqual(self.run_command(*args, *spans, expected=2).stdout, "")
+        for count, length in ((8, "512"), (32, "1")):
+            data = json.loads(self.run_command(*args, *(["528", length] * count)).stdout)
+            self.assertEqual(len(data["spans"]), count)
+
+    def test_analogue_refuses_absent_none_self_and_ambiguous_declarations(self):
+        self.prepare_analogue()
+        valid = self.card.read_text()
+        state = self.ready_review()
+        for body, diagnostic in (
+                ("", "distinct pass-1"), (valid.replace("prior", "none"), "distinct pass-1"),
+                (valid.replace("prior", "demo"), "distinct pass-1"),
+                (valid.replace("prior", "prior (one) Analogue: demo_extra"), "exactly one"),
+                (valid + "| 1 | Analogue: prior (again) |\n", "pass-1 scorecard rows"),
+                (valid + "| pass_id | focus | notes |\n", "consistent scorecard headers"),
+                (valid.replace("| pass_id | notes |\n", "") + "| pass_id | notes |\n", "missing header"),
+                (valid.replace("prior", "../prior"), "pass 1 notes"),
+                (valid.replace("prior", "unavailable"), "regular file")):
+            with self.subTest(body=body):
+                self.card.write_text(body)
+                review.write_state(self.root, dict(state, review_head=self.commit("change declaration")))
+                result = self.run_command("review-analogue", "demo", "search", "Table", expected=2)
+                self.assertIn(diagnostic, result.stderr)
+                self.assertEqual(result.stdout, "")
+        self.card.unlink()
+        self.card.symlink_to(self.source)
+        self.run_command("review-analogue", "demo", "search", "Table", expected=2)
+
+    def test_analogue_rejects_redirected_inputs(self):
+        self.prepare_analogue()
+        self.config.write_text("ASM_FILE=projects/demo/asm/demo.asm\n"
+                               "REF_NES=$(touch marker)\n")
+        state = self.ready_review()
+        self.write_roms()
+        self.assertIn("directly under projects/prior/asm/", self.run_command(
+            "review-analogue", "demo", "search", "Table", expected=2).stderr)
+        self.assertIn("literal reference", self.run_command(
+            "review-analogue", "demo", "compare", "528", "3", expected=2).stderr)
+        self.assertFalse((self.root / "marker").exists())
+        self.config.write_text('ASM_FILE="projects/prior/asm/Source File.asm"\n'
+                               'REF_NES=projects/demo/reference/a.nes\n')
+        self.asm.unlink()
+        self.asm.symlink_to(self.source)
+        review.write_state(self.root, dict(state, review_head=self.commit("redirect both inputs")))
+        self.asm.unlink()
+        self.asm.write_text("Table:\n")
+        self.assertIn("regular file committed", self.run_command(
+            "review-analogue", "demo", "search", "Table", expected=2).stderr)
+        self.assertIn("directly under projects/prior/reference/", self.run_command(
+            "review-analogue", "demo", "compare", "528", "3", expected=2).stderr)
+
+    def test_analogue_header_matches_graphics_reader(self):
+        path = self.root / "layout.nes"
+        for label, fields, start, prg_units, chr_units in (
+                ("legacy trainer", (1, 1, 4, 0, 0, 0xff), 528, 1, 1),
+                ("empty PRG", (0, 1, 0, 0, 0, 0), 16, 0, 1),
+                ("NES 2.0 PRG high bits", (0, 1, 0, 8, 0, 1), 16, 256, 1),
+                ("NES 2.0 CHR high bits", (1, 2, 4, 8, 0, 0x10), 528, 1, 258)):
+            with self.subTest(label=label):
+                header = b"NES\x1a" + bytes(fields) + bytes(6)
+                image = (header + bytes(start - 16) + b"P" * (prg_units * 16384)
+                         + b"C" * (chr_units * 8192) + b"tail")
+                path.write_bytes(image)
+                prg, chr_data = nes_graphics.read_ines(path)
+                layout = review.review_ines_layout(header, len(image), path.name)
+                self.assertEqual(layout, (start, len(prg), len(chr_data)))
+                self.assertEqual(image[start:start + len(prg)], prg)
+
+    def test_analogue_header_matches_graphics_refusals(self):
+        path = self.root / "invalid.nes"
+        prefix = b"NES\x1a"
+        for image, reason in (
+                (bytes(16), "not an iNES"),
+                (prefix + bytes(11), "not an iNES"),
+                (prefix + bytes([0, 0, 0, 8, 0, 0x0f]) + bytes(6), "exponent-multiplier"),
+                (prefix + bytes([0, 0, 0, 8, 0, 0xf0]) + bytes(6), "exponent-multiplier"),
+                (prefix + bytes([1, 0, 4]) + bytes(9 + 512 + 16384 - 1), "truncated"),
+                (prefix + bytes([1, 1]) + bytes(10 + 16384 + 8192 - 1), "truncated")):
+            with self.subTest(header=image[:16], length=len(image)):
+                path.write_bytes(image)
+                with self.assertRaisesRegex(nes_graphics.GraphicsError, reason):
+                    nes_graphics.read_ines(path)
+                with self.assertRaisesRegex(review.UserError, reason):
+                    review.review_ines_layout(image[:16], len(image), path.name)
+
+    def test_analogue_rom_uses_guarded_opens_and_checked_layout(self):
+        self.prepare_analogue()
+        self.ready_review()
+        self.write_roms()
+        args = ("review-analogue", "demo", "compare", "528", "3")
+        for path in (self.active_rom, self.prior_rom):
+            saved = path.with_suffix(".saved")
+            path.rename(saved)
+            for variant in ("missing", "symlink", "hardlink", "zero", "short", "exponent", "large"):
+                with self.subTest(path=path, variant=variant):
+                    if variant == "symlink":
+                        path.symlink_to(saved)
+                    elif variant == "hardlink":
+                        os.link(saved, path)
+                    elif variant == "zero":
+                        path.write_bytes(b"NES\x1a" + bytes(12))
+                    elif variant == "short":
+                        path.write_bytes(saved.read_bytes()[:-8])
+                    elif variant in ("exponent", "large"):
+                        with path.open("wb") as f:
+                            f.write(b"NES\x1a\x01\x00\x00\x08\x00" + bytes([15 if variant == "exponent" else 1]))
+                            f.truncate(16 + 257 * 16384)
+                    self.assertEqual(self.run_command(*args, expected=2).stdout, "")
+                    path.unlink(missing_ok=True)
+            saved.rename(path)
+
     def test_inspection_requires_current_project_ready_at_head(self):
         (self.project / "project.conf").write_text("REF_NES=projects/demo/reference/demo.nes\n")
         state = self.ready_review()
         (self.project / "reference").mkdir()
         (self.project / "reference/demo.nes").write_bytes(b"NES\x1a" + bytes(32))
         for command in (("review-search", "demo", "projects/demo/notes.md", "note"),
-                        ("review-rom", "demo", "0", "4")):
+                        ("review-rom", "demo", "0", "4"),
+                        ("review-analogue", "demo", "search", "x"),
+                        ("review-analogue", "demo", "compare", "16", "4")):
             for change, reason in (({"project": "demo_extra"}, "ready review"),
                                    ({"status": "APPROVED"}, "ready review"),
                                    ({"review_head": state["review_base"]}, "must be checked out")):

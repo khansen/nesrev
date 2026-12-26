@@ -48,6 +48,8 @@ class PermissionTests(unittest.TestCase):
         self.assertEqual(before, list(self.root.rglob("*")))
         for text in ("Existing Codex user/admin grants", "shared by Codex sessions", "--repo", "--kind", "no global settings"):
             self.assertIn(text, out.getvalue())
+        self.assertIn("review-analogue uses the reviewed pass 1 scorecard", out.getvalue())
+        self.assertIn("both configured local PRGs (up to 4 MiB each)", out.getvalue())
         for line in (
             "Both roles can search project symbols read-only and execute the selected project's tools/trace/run_*.py drivers and analyze_*.py analyzers with desktop access.",
             "Trace grants trust those changing drivers and their dependencies outside the sandbox, including drivers the agent writes during the pass; they do not constrain what the driver itself can do.",
@@ -187,7 +189,7 @@ class PermissionTests(unittest.TestCase):
             plan = self.plan(implementer, reviewer)
             role = "reviewer" if reviewer == "claude" else "implementer"
             rules = json.loads(plan.files[f"{permissions.DIRECTORY}/{role}.json"])["permissions"]["allow"]
-            for op in ("review-search", "review-rom"):
+            for op in ("review-search", "review-rom", "review-analogue"):
                 prefix = review.script_argv(self.root) + [op, "demo"]
                 self.assertIn(prefix, permissions.grants(self.root, "demo", "reviewer"))
                 self.assertNotIn(prefix, permissions.grants(self.root, "demo", "implementer"))
@@ -196,7 +198,21 @@ class PermissionTests(unittest.TestCase):
                 self.assertNotIn(json.dumps(prefix[:-1]), plan.files[permissions.RULES])
                 self.assertNotIn(f"Bash({shlex.join(prefix[:-1])} *)", rules)
                 self.assertIn(shlex.join(prefix), plan.files[permissions.GUIDE])
-            self.assertFalse(any(r.startswith(("Bash(rg ", "Bash(xxd ")) for r in rules))
+            self.assertFalse(any(r.startswith(("Bash(rg ", "Bash(grep ", "Bash(xxd ")) for r in rules))
+
+    def test_analogue_permission_upgrade_needs_owner_consent(self):
+        original = self.plan()
+        file = f"{permissions.DIRECTORY}/reviewer.json"
+        settings = json.loads(original.files[file])
+        settings["permissions"]["allow"] = [rule for rule in settings["permissions"]["allow"]
+                                            if "review-analogue" not in rule]
+        original.files[file] = json.dumps(settings, indent=2) + "\n"
+        self.apply(original)
+        with self.assertRaisesRegex(review.UserError, "declined"):
+            self.apply(self.plan(), "no")
+        self.assertEqual((self.root / file).read_text(), original.files[file])
+        self.assertEqual(self.apply(self.plan()).call_count, 1)
+        self.assertEqual(self.apply(self.plan()).call_count, 0)
 
     def test_model_options_survive_and_permission_overrides_are_refused(self):
         plan = permissions.build_plan(self.root, "demo", {
@@ -604,8 +620,11 @@ class PermissionTests(unittest.TestCase):
         for verb in ("diff", "log", "show"):
             self.assertEqual(decision(review.script_argv(self.root) + ["review-git", "demo", verb]), "allow")
             self.assertNotEqual(decision(["git", verb, "--output=out"]), "allow")
+        for args in (["search", "Token"], ["compare", "0x210", "32"]):
+            self.assertEqual(decision(review.script_argv(self.root) + ["review-analogue", "demo", *args]), "allow")
         unsafe = ([sys.executable, "-c", "print('unrelated')"], ["bash", "-c", "echo unrelated"],
                   ["rg", "anything"], ["xxd", "file"],
+                  review.script_argv(self.root) + ["review-analogue", "other", "search", "Token"],
                   review.script_argv(self.root) + ["review-search", "other", "projects/other/file", "match"],
                   review.script_argv(self.root) + ["review-rom", "other", "0", "16"],
                   review.script_argv(self.root) + ["review-git", "other", "diff"],

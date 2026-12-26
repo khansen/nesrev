@@ -24,10 +24,11 @@ response publication. Both roles
 receive `checkout-status` for live inspection and `find-project-symbols` for
 source searches without shell loops, plus `trace-project` and `analyze-project`
 for project evidence tools.
-The reviewer receives `review-git`, `review-search`, `review-rom`, `approve`,
-`request-changes`, `status`, and review publication. The two new inspection
-commands require fresh consent on the next managed launch. They add no
-general shell, ripgrep or hex dump grant. Claude file-edit grants cover the selected
+The reviewer receives `review-git`, `review-search`, `review-rom`, `review-analogue`,
+`approve`, `request-changes`, `status`, and review publication. Adding the
+analogue command requires fresh consent on the next managed launch. The
+existing search and hex dump grants stay within the selected project.
+Claude file-edit grants cover the selected
 project for the implementer and only its `tmp` directory for the reviewer.
 Codex requests `workspace-write`, `on-request`, and human approval review. Managed
 Claude roles require explicit model and effort options and default to manual
@@ -220,6 +221,35 @@ check the selected project and require the reviewed head to be checked out.
   `projects/demo/reference/`. The reader takes no path, executes no config,
   and refuses links. Its head identifies the configuration. The ROM remains
   a local input. Use the verification gate to establish parity.
+
+### Compare the declared analogue
+
+During review or re-review, use `review-analogue` with the **active** project
+after the same checkout-specific prefix. The helper selects the other project
+from the single `Analogue:` declaration in the pass 1 scorecard notes at the
+reviewed commit. Missing, ambiguous, self and `none` selections stop the
+command. It accepts no comparison project, path or revision argument.
+
+- `review-analogue demo search '(?i)drag|throttle' 20` searches the analogue's
+  committed assembly from line 20. Omit the line number to start at the top.
+  The expression, pagination and output limits match `review-search`.
+  The committed `ASM_FILE` must name a single literal `.asm` file directly
+  inside that project's `asm/`.
+- `review-analogue demo compare 0x210 32 0x230 16` looks for two exact spans
+  of the active program in the analogue's program. Use 1–32 offset and
+  length pairs in decimal or hex, 1–512 bytes apiece and at most 4096 bytes
+  total. All offsets count from file byte zero, including the iNES header
+  and any trainer. Translate banked addresses before use. Only PRG bytes
+  participate. The helper reads both local PRGs (up to 4 MiB each) using
+  their committed reference assignments and the same link checks as
+  `review-rom`. It reports PRG starts, lengths and hashes, then the first
+  16 matching file offsets per span, including overlaps. An empty list
+  means no exact match. `truncated` means more matches exist.
+
+Compare individual rows and tails when a larger block differs. Check the
+readers and index bounds in both programs before naming any shared data.
+Identical bytes can serve different purposes or have no current reader.
+Independent calculations can still require owner approval.
 
 If a necessary inspection falls outside these commands, follow the existing
 approval policy. Never omit the check or switch modes to avoid a prompt.

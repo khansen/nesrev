@@ -147,6 +147,7 @@ def grants(root: Path, project: str, role: str) -> list[list[str]]:
         tool + ["review-git", project],
         tool + ["review-search", project],
         tool + ["review-rom", project],
+        tool + ["review-analogue", project],
         tool + ["find-project-symbols", project],
         tool + ["trace-project", project],
         tool + ["analyze-project", project],
@@ -246,6 +247,7 @@ class Plan:
         print("Analysis grants also execute trusted project code, including analyzers written during the pass; they are not read-only or restricted to the supplied input/output paths.")
         print("The reviewer can inspect the selected project's committed review range with review-git.")
         print("During review, review-search scans one committed project text file and review-rom reads up to 512 bytes per call from its configured local reference ROM.")
+        print("review-analogue uses the reviewed pass 1 scorecard to select one other project. It searches its committed assembly or reads both configured local PRGs (up to 4 MiB each) for matching file offsets.")
         print("Codex requests workspace-write / on-request with user review. Only the owner may answer prompts.")
         print("Claude's permission mode, model and effort are explicit below.")
         if REQUEST_LOGGER in self.files:
