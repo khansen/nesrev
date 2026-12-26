@@ -479,6 +479,7 @@ class PermissionTests(unittest.TestCase):
                         self.assertIn(f"Bash({shlex.join(command)} *)", rules["permissions"]["allow"])
                 self.assertIn(shlex.join(command), plan.files[permissions.GUIDE])
                 self.assertIn("without extra arguments", plan.files[permissions.GUIDE])
+                self.assertIn("commit_gpg_sign", plan.files[permissions.GUIDE])
 
     def test_documented_git_commands_create_a_local_commit_from_another_cwd(self):
         for key, value in (("user.name", "Test"), ("user.email", "test@example.invalid"), ("commit.gpgsign", "false")):

@@ -92,18 +92,40 @@ class ProjectGitTests(unittest.TestCase):
         self.assertEqual(result["head"], self.git("rev-parse", "HEAD").strip())
         self.assertEqual(path.read_bytes(), before)
 
+    def test_checkout_status_reports_effective_commit_signing(self):
+        config = Path(self.temp.name) / "global"
+        with patch.dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(config),
+                        GIT_CONFIG_COUNT="0"):
+            self.git("config", "--unset", "commit.gpgSign")
+            self.assertIs(self.checkout_status()["commit_gpg_sign"], False)
+            self.git("config", "--file", str(config), "commit.gpgSign", "yes")
+            self.assertIs(self.checkout_status()["commit_gpg_sign"], True)
+            self.git("config", "commit.gpgSign", "off")
+            self.assertIs(self.checkout_status()["commit_gpg_sign"], False)
+            with patch.dict(os.environ, GIT_CONFIG=str(config)):
+                self.assertIs(self.checkout_status()["commit_gpg_sign"], False)
+            self.git("config", "commit.gpgSign", "1")
+            self.assertIs(self.checkout_status()["commit_gpg_sign"], True)
+
+    def test_checkout_status_does_not_guess_or_echo_invalid_signing_value(self):
+        self.git("config", "commit.gpgSign", "invalid-private-value")
+        result = self.command([*review.script_argv(self.root), "checkout-status"])
+        self.assertIsNone(json.loads(result.stdout)["commit_gpg_sign"])
+        self.assertNotIn("invalid-private-value", result.stdout + result.stderr)
+
     def test_checkout_status_supports_unborn_detached_and_linked_worktrees(self):
         unborn = Path(self.temp.name).resolve() / "unborn"
         subprocess.run(["git", "init", "-q", "-b", "empty", str(unborn)], check=True)
+        subprocess.run(["git", "-C", str(unborn), "config", "commit.gpgSign", "true"], check=True)
         self.assertEqual(self.checkout_status(unborn),
-                         dict(root=str(unborn), branch="empty", head=None, changes=[]))
+                         dict(root=str(unborn), branch="empty", head=None, changes=[], commit_gpg_sign=True))
         self.git("checkout", "--detach", "-q", "HEAD")
         self.assertIsNone(self.checkout_status()["branch"])
         linked = Path(self.temp.name).resolve() / "linked checkout"
         self.git("worktree", "add", "-q", "-b", "linked", str(linked))
         result = self.checkout_status(linked)
         self.assertEqual(result, dict(root=str(linked), branch="linked",
-                                     head=self.git("rev-parse", "HEAD").strip(), changes=[]))
+                                     head=self.git("rev-parse", "HEAD").strip(), changes=[], commit_gpg_sign=False))
 
     def test_checkout_status_rejects_suffixes_before_git_is_called(self):
         for suffix in (["--repo", str(self.root)], ["--git-dir", "/tmp"], ["--json"],
