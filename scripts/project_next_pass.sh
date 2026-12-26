@@ -712,6 +712,12 @@ def merge_raw_ram_review(candidates, review_rows, symbolized_candidates=None):
             factual = raw_ram_factual_from_candidate(candidate, active=True)
         elif addr_hex in symbolized_candidates:
             factual = raw_ram_factual_from_candidate(symbolized_candidates[addr_hex], active=False)
+        elif (int(addr_hex, 16) <= 0x0FFF and row["active"] == "yes"
+              and not any(row[key] for key in ("operand_count", "distinct_owner_count", "read_count",
+                                               "write_count", "top_readers", "top_writers"))):
+            # Manual admission sets a provisional active flag. A base used only
+            # in a pointer table has no instruction sites in either collection.
+            factual = raw_ram_factual_from_candidate(access_facts([]), active=False)
         else:
             factual = {
                 field: row.get(field, "")

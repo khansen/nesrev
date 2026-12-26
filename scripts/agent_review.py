@@ -25,7 +25,7 @@ from typing import Any
 
 from process_friction import (
     FrictionError, atomic_write, empty_candidate, queue_candidates, queue_sections,
-    read_receipts, structural_lines, untriaged_body,
+    read_receipts, structural_lines, unfenced_lines, untriaged_body,
 )
 import review_packet_evidence as packet_evidence
 from reference_review import planning_scope, validate_gold_assessment
@@ -389,11 +389,42 @@ def next_actor_for(state: dict[str, Any]) -> str | None:
     return None
 
 
+def playbook_index(root: Path) -> str:
+    """Index tracked playbooks as the reviewer reads them in this checkout."""
+    directory = root / "agent_playbook"
+    if directory.is_symlink() or not directory.is_dir():
+        return ""
+    heading = re.compile(r'^(?:#{1,6}\s|<a id=")')
+    sections = {}
+    for name in run_git(["ls-files", "-z", "--", "agent_playbook/*.md"], cwd=root).split("\0"):
+        if not re.fullmatch(r"agent_playbook/[A-Za-z0-9_-]+\.md", name):
+            continue
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            continue
+        source = path.read_bytes().decode("utf-8").split("\n")
+        sections[name] = [
+            f"{i + 1} {line.rstrip()}" for i, line in unfenced_lines(source) if heading.match(line)
+        ]
+    if not sections:
+        return ""
+    contents = ["Index line ranges by playbook. Numbered entries below each path refer to source lines."]
+    entries = []
+    for name, lines in sections.items():
+        start = len(sections) + len(entries) + 2
+        entries.extend([name, *lines])
+        contents.append(f"{start}-{start + len(lines)} {name}")
+    return "\n".join(contents + entries) + "\n"
+
+
 def reviewer_inspection_guidance(root: Path, project: str) -> str:
     command = script_command(root)
     return (
         "When a review handoff links a packet index, use it to locate evidence in the original packet. "
         "If a heading or hunk header differs at its listed line, ignore the index and use the packet and committed range. "
+        "For shared headings and anchors, first use native Read on the playbook index linked "
+        "in the review prompt. Its first page gives ranges for each playbook. Read the routed "
+        "playbooks themselves, even if the index is missing or stale. "
         "Use native Read with offset and limit when available. Read disjoint ranges separately "
         "for callers, tables, ledger rows and diff hunks. Look up several literal symbols in one "
         "find-project-symbols call, then read around the returned line numbers. Use review-git "
@@ -404,7 +435,9 @@ def reviewer_inspection_guidance(root: Path, project: str) -> str:
         "During review and re-review, use these standalone commands for expression searches "
         "and ROM inspection before reaching for shell tools. "
         f"Use `{command} review-search {project} projects/{project}/asm/<file>.asm 'PATTERN'` "
-        "for a single-quoted ripgrep expression in one committed text file. "
+        "for a single-quoted ripgrep expression in one committed project text file, including docs and CSV. "
+        f"For closed inventory rows use `{command} review-search {project} "
+        f"projects/{project}/docs/reverse_engineering/inventory/deferrals.csv ',closed$'`. "
         "If next_line is set, append that number after the pattern to continue. "
         f"Use `{command} review-rom {project} OFFSET LENGTH` for a hex dump from the configured "
         "reference ROM. Count from file byte zero including the header. Use decimal or 0x values, "
@@ -426,7 +459,8 @@ def reviewer_inspection_guidance(root: Path, project: str) -> str:
     )
 
 
-def render_prompt(root: Path, state: dict[str, Any], role: str, *, index: str | None = None) -> str:
+def render_prompt(root: Path, state: dict[str, Any], role: str, *, index: str | None = None,
+                  playbooks: str | None = None) -> str:
     range_text = f"{state['review_base']}..{state['review_head']}"
     packet = state.get("packet") or "(packet missing)"
     run_id = state["run_id"]
@@ -448,6 +482,7 @@ def render_prompt(root: Path, state: dict[str, Any], role: str, *, index: str | 
             f"Range: {range_text}",
             f"Packet: {packet}",
             *([f"Packet index: {index} (one-based packet lines for navigation only)"] if index else []),
+            *([f"Playbook index: {playbooks} (one-based lines for navigation only)"] if playbooks else []),
             f"Implementation note: {state.get('implementation_note') or '(none)'}",
             "",
             "Before reviewing, read `AGENTS.md` and follow the",
@@ -622,14 +657,20 @@ def write_prompt(root: Path, state: dict[str, Any], role: str, *, packet: bytes 
     path = prompt_path_for(root, state, role, state["status"])
     path.parent.mkdir(parents=True, exist_ok=True)
     index = None
+    playbooks = None
     if packet is not None:
         target = path.with_suffix(".index.txt")
+        guide = path.with_suffix(".playbooks.txt")
         packet_path = resolve_path(root, state["packet"])
-        if any(output.exists() and output.samefile(packet_path) for output in (path, target)):
+        if any(output.exists() and output.samefile(packet_path) for output in (path, target, guide)):
             raise UserError("packet path conflicts with the reviewer prompt or index")
+        contents = playbook_index(root)
         atomic_write(target, packet_evidence.read_index(packet))
         index = rel(root, target)
-    path.write_text(render_prompt(root, state, role, index=index))
+        if contents:
+            atomic_write(guide, contents)
+            playbooks = rel(root, guide)
+    path.write_text(render_prompt(root, state, role, index=index, playbooks=playbooks))
     state.setdefault("prompts", {})[role] = rel(root, path)
     return state["prompts"][role]
 
