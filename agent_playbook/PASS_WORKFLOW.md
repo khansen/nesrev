@@ -545,9 +545,13 @@ including when it auto-preps stale candidate evidence. [Count semantics](../NESR
 RAM (`$6000–$7FFF`), including overlays and inactive history. Cartridge mapping
 and symbol meaning still require local proof. Preserve written mirror addresses;
 never fold their evidence together. Automatic collection/refresh covers
-`$0000–$0FFF`; other rows retain authored facts. Malformed, duplicate, or
-out-of-domain addresses block updates, refresh, residue reconciliation and docs
-checks without dropping rows. Repair rejected rows explicitly from evidence.
+`$0000–$0FFF`; other rows retain authored facts. A new manual row starts
+provisionally active. In the automatic range, refresh marks it inactive with
+zero counts if no eligible instruction reads or writes the byte, as with a
+table-only base. Previously recorded history survives an unmatched refresh.
+Malformed, duplicate, or out-of-domain addresses block updates, refresh,
+residue reconciliation and docs checks without dropping rows. Repair rejected
+rows explicitly from evidence.
 **Immediate flush.** As soon as you inspect a byte and reach a
 judgment, flush via
 `make project-raw-ram-review PROJECT=<slug> ADDR=<addr> STATUS=<...>`

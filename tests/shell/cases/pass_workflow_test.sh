@@ -5201,6 +5201,62 @@ EOF
 }
 
 
+test_next_pass_raw_ram_manual_table_base_has_no_instruction_sites() {
+  local slug; slug="$(unique_slug raw_table_base)"
+  trap "cleanup_project ${slug}" EXIT
+  _make_workflow_project "${slug}" "none"
+  _write_pass_one_scorecard "${slug}" "Review a table-only RAM base."
+  cat > "projects/${slug}/asm/${slug}.asm" <<'ASM'
+.ORG $C000
+RAM_Buffer .EQU $0300
+ZP_Counter .EQU $10
+Reset:
+  LDA $11
+  STA ZP_Counter
+  LDA [$20],Y
+  RTS
+BufferLow:
+  .DB <RAM_Buffer
+BufferHigh:
+  .DB >RAM_Buffer
+ASM
+  local queue="projects/${slug}/docs/reverse_engineering/inventory/raw_ram_review.csv"
+  local add="${REPO_ROOT}/scripts/project_raw_ram_review.sh"
+  bash "${add}" "${slug}" '$0300' symbolized RAM_Buffer "split pointer" 2 >/dev/null
+  bash "${add}" "${slug}" '$0010' symbolized ZP_Counter "direct store" 2 >/dev/null
+  local address
+  for address in 0011 0021 0fff 1000 6000; do
+    bash "${add}" "${slug}" "0x${address}" deferred "" "manual" 2 >/dev/null
+  done
+  cat >> "${queue}" <<'CSV'
+0x0301,deferred,,measured history,1,yes,2,1,2,0,PriorOwner:2,
+0x0302,symbolized,,inactive history,1,no,,,,,,
+CSV
+  _assemble_pass_cache "${slug}"
+  cp "${queue}" "${NESREV_TEST_TMPDIR}/pending.csv"
+  PROJECT_NEXT_PASS_AUTO_PREP=0 bash "${NEXT_PASS}" "${slug}" json >/dev/null
+  cmp "${NESREV_TEST_TMPDIR}/pending.csv" "${queue}"
+  PROJECT_NEXT_PASS_AUTO_PREP=0 PROJECT_NEXT_PASS_RAW_RAM_REFRESH_ONLY=1 \
+    bash "${NEXT_PASS}" "${slug}" json >/dev/null
+  python3 - "${queue}" "${NESREV_TEST_TMPDIR}/pending.csv" <<'PY'
+import csv
+import sys
+def read(path):
+    with open(path, newline="") as stream:
+        reader = csv.reader(stream)
+        next(reader)
+        return {row[0]: row[1:] for row in reader}
+rows, pending = map(read, sys.argv[1:])
+assert rows["0x0300"] == ["symbolized", "RAM_Buffer", "split pointer", "2", "no", "0", "0", "0", "0", "", ""], rows
+assert rows["0x0fff"][4:] == rows["0x0300"][4:], rows
+assert rows["0x0010"][4:] == ["no", "1", "1", "0", "1", "", "Reset:1"], rows
+assert rows["0x0011"][4:] == ["yes", "1", "1", "1", "0", "Reset:1", ""], rows
+assert rows["0x0021"][4:] == ["no", "0", "1", "1", "0", "Reset:1", ""], rows
+for address in ("0x0301", "0x0302", "0x1000", "0x6000"):
+    assert rows[address] == pending[address], rows
+PY
+}
+
 test_next_pass_raw_ram_domain_preserves_distinct_mirrors_and_manual_overlays() {
   local slug; slug="$(unique_slug raw_domain_controls)"
   trap "cleanup_project ${slug}" EXIT
