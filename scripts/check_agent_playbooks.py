@@ -378,9 +378,11 @@ ROOT_WORD_CEILING = 6000
 # the maximum new-project bundle does not include TOOLING and is unchanged.
 # The optional local archive hook adds 14 lines and 112 words to TOOLING.
 # Preserve existing headroom where the largest bundle includes that playbook.
+# Describing zero equates and the consumer check adds 4 lines and 32 words
+# to TOOLING. Only the data recovery route would exceed its word budget.
 ROUTE_BUDGETS = {
     "default": (3745, 27705),
-    "data-recovery": (3383, 25673),
+    "data-recovery": (3387, 25705),
     "new-project": (4380, 32242),
     "project-pass-review": (4855, 34771),
 }
