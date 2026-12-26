@@ -117,10 +117,10 @@ test_split_pointer_targets_extracts_paired_tables() {
 ],"data_directive_references":[
   {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrLoTable","owner_item_index":0,"expression":"<DataTarget","target_projection":"low","target_kind":"data"},
   {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrLoTable","owner_item_index":1,"expression":"<CodeTarget","target_projection":"low","target_kind":"code"},
-  {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrLoTable","owner_item_index":2,"expression":"<(DataTarget+3)","target_projection":"low","target_kind":"equate"},
+  {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrLoTable","owner_item_index":2,"expression":"<(DataTarget+3)","target_projection":"low","target_kind":"equate","emitted_value":3},
   {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrHiTable","owner_item_index":0,"expression":">DataTarget","target_projection":"high","target_kind":"data"},
   {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrHiTable","owner_item_index":1,"expression":">CodeTarget","target_projection":"high","target_kind":"code"},
-  {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrHiTable","owner_item_index":2,"expression":">(DataTarget+3)","target_projection":"high","target_kind":"equate"},
+  {"directive":".DB","width_bytes":1,"owner_symbol":"FramePtrHiTable","owner_item_index":2,"expression":">(DataTarget+3)","target_projection":"high","target_kind":"equate","emitted_value":192},
   {"directive":".DB","width_bytes":1,"owner_symbol":"GradientLoTable","owner_item_index":0,"expression":"GradientStart","target_kind":"data"}
 ]}
 JSON

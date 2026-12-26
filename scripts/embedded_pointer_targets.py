@@ -144,6 +144,7 @@ def inventory_rows(payload: dict[str, Any]) -> list[dict[str, object]]:
             lo_record,
             lo_index,
             "auto-extracted from .DB <label,>label pair (target kind unresolved)",
+            high_byte=(hi_index, hi_record),
         )
         entry = entry_by_owner.get(lo_owner, 0)
         rows.append(

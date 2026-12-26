@@ -923,6 +923,10 @@ excluded without body validation, as are pairs with no symbolic xrefs. Once eith
 paired half has xrefs, both require complete symbolic bodies, equal counts,
 correct projections and identical targets.
 
+All three inventories mark equates emitting a full `$0000` word as
+`zero_equate` with mechanical confidence. Check the consumer to distinguish
+a sentinel from a real address. A single zero byte is insufficient.
+
 Pointer-inventory leaves never assemble. Owners share the
 [validated bundle](../ANALYSIS_BUNDLE_SPEC.md); standalone maturity produces one
 ordinary-warning bundle. Invalid supplied evidence refuses without fallback.

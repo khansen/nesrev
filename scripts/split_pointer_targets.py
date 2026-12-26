@@ -180,6 +180,7 @@ def inventory_rows(
                 lo_record,
                 lo_index,
                 "auto-extracted from .DB <label,>label pair (target kind unresolved)",
+                high_byte=(hi_index, hi_record),
             )
             rows.append(
                 {

@@ -63,12 +63,39 @@ def require(record: dict[str, Any], field: str, expected: type, index: int) -> A
     return value
 
 
+def emitted_value(record: dict[str, Any], index: int) -> int:
+    value = require(record, "emitted_value", int, index)
+    width = record["width_bytes"]
+    if not 0 <= value < 1 << (8 * width):
+        raise ContractError(
+            f"data_directive_references[{index}].emitted_value does not fit {width} byte(s)"
+        )
+    return value
+
+
 def pointer_metadata(
-    record: dict[str, Any], index: int, unknown_note: str
+    record: dict[str, Any],
+    index: int,
+    unknown_note: str,
+    *,
+    high_byte: tuple[int, dict[str, Any]] | None = None,
 ) -> tuple[str, str, str]:
     kind = record.get("target_kind", "unknown")
     if kind == "unknown":
         return "unknown_pointer", "inferred", unknown_note
+    if kind == "equate":
+        value = emitted_value(record, index)
+        if record["width_bytes"] == 1:
+            if high_byte is None:
+                raise ContractError(f"data_directive_references[{index}] needs a high byte")
+            hi_index, hi_record = high_byte
+            value |= emitted_value(hi_record, hi_index) << 8
+        if value == 0:
+            return (
+                "zero_equate",
+                "mechanical",
+                "equate emits $0000. Check the consumer for an address or sentinel",
+            )
     try:
         return TARGET_TYPES[kind]
     except (KeyError, TypeError) as exc:

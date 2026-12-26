@@ -16,7 +16,7 @@ test_dw_entry_indexes_and_target_kinds_come_from_xref() {
     {"directive":".DW","width_bytes":2,"expression":"UnknownTarget","use_cpu_address":"0xC004","owner_symbol":"MixedPointerTable","owner_item_index":2},
     {"directive":".DB","width_bytes":1,"expression":"IgnoredByteTarget","use_cpu_address":"0xC006","owner_symbol":"MixedPointerTable","owner_item_index":0,"target_kind":"data"},
     {"directive":".DW","width_bytes":2,"expression":"CodeTarget+1","use_cpu_address":"0xC007","owner_symbol":"MixedPointerTable","owner_item_index":4,"target_kind":"code"},
-    {"directive":".DW","width_bytes":2,"expression":"DataEquate","use_cpu_address":"0xC009","owner_symbol":"OtherPointerTable","owner_item_index":0,"target_kind":"equate"},
+    {"directive":".DW","width_bytes":2,"expression":"DataEquate","use_cpu_address":"0xC009","owner_symbol":"OtherPointerTable","owner_item_index":0,"target_kind":"equate","emitted_value":1024},
     {"directive":".DW","width_bytes":2,"expression":"CodeTarget","use_cpu_address":"0xC00B","owner_symbol":"OtherPointerTable","owner_item_index":1,"target_kind":"code"}
   ]
 }
@@ -132,4 +132,77 @@ JSON
 
   assert_eq "${rc}" "65" "boolean owner indexes must not pass Python's integer subtype check"
   assert_match "owner_item_index must be int" "${output}"
+}
+
+test_zero_equate_preserves_the_slot_in_all_pointer_layouts() {
+  local dir="${NESREV_TEST_TMPDIR}"
+  cat > "${dir}/tables.asm" <<'ASM'
+.ORG $C000
+EmptySlot .EQU $0000
+PageBase .EQU $0400
+Scratch .EQU $0020
+Words:
+  .DW PageBase,EmptySlot,Scratch
+Pairs:
+  .DB <PageBase,>PageBase,<EmptySlot,>EmptySlot,<Scratch,>Scratch
+ItemPtrLoTable:
+  .DB <PageBase,<EmptySlot,<Scratch
+ItemPtrHiTable:
+  .DB >PageBase,>EmptySlot,>Scratch
+AfterTables:
+  .DB 1
+ASM
+  "${XASM_BIN:-$(command -v xasm)}" --pure-binary \
+    --xref="${dir}/tables.json" --xref-format=json --xref-data=true --xref-include-owner=true \
+    -o "${dir}/tables.bin" "${dir}/tables.asm"
+  local layout
+  for layout in pointer_targets embedded_pointer_targets split_pointer_targets; do
+    python3 "${REPO_ROOT}/scripts/${layout}.py" "${dir}/tables.json" "${dir}/${layout}.csv"
+    python3 - "${dir}/${layout}.csv" <<'PY'
+import csv
+import sys
+
+with open(sys.argv[1]) as stream:
+    rows = list(csv.DictReader(stream))
+assert [(r["entry"], r["target_label"], r["target_type"], r["confidence"]) for r in rows] == [
+    ("0", "PageBase", "data_pointer", "high confidence"),
+    ("1", "EmptySlot", "zero_equate", "mechanical"),
+    ("2", "Scratch", "data_pointer", "high confidence"),
+], (sys.argv[1], rows)
+assert "$0000" in rows[1]["notes"] and "sentinel" in rows[1]["notes"], rows[1]
+PY
+  done
+}
+
+test_equate_requires_valid_emitted_values() {
+  python3 - "${REPO_ROOT}/scripts" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from data_directive_xref import ContractError
+from embedded_pointer_targets import inventory_rows
+from pointer_targets import inventory_rows as word_rows
+
+def byte(i, prefix, value):
+    return dict(file="test.asm", line=1, directive=".DB", width_bytes=1,
+                owner_symbol="Table", operand_index=i, owner_item_index=i,
+                target_kind="equate", target_projection=("low", "high")[i],
+                expression=prefix+"Slot", emitted_value=value)
+
+word = dict(directive=".DW", width_bytes=2, use_cpu_address="0xC000", owner_symbol="Words",
+            owner_item_index=0, target_kind="equate", expression="Slot", emitted_value=0)
+pair = [byte(0, "<", 0), byte(1, ">", 0)]
+for reader, records, index in [(word_rows, [word], 0), (inventory_rows, pair, 0), (inventory_rows, pair, 1)]:
+    for bad in (None, False, -1, 1 << (8 * records[index]["width_bytes"]), "0"):
+        broken = [r.copy() for r in records]
+        if bad is None:
+            del broken[index]["emitted_value"]
+        else:
+            broken[index]["emitted_value"] = bad
+        try:
+            reader({"data_directive_references": broken})
+        except ContractError as error:
+            assert f"[{index}].emitted_value" in str(error), error
+        else:
+            raise AssertionError(broken)
+PY
 }
