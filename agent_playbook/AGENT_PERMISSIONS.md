@@ -143,10 +143,17 @@ different interpreter or silently broaden the rules to address a refusal.
 The launcher fixes the Python executable, handoff script, and `--repo` path in
 both grants and prompts. For live branch, HEAD and working-tree inspection,
 use the argument-free `checkout-status` command printed in the guide and
-handoffs. It returns JSON with `root`, `branch`, `head` and `changes` (Git
-porcelain-v2 records), works before review initialization, and disables Git's
-optional index refresh. Detached HEAD has a null `branch`; an unborn branch
-has a null `head`. The existing `status` command reports saved review state.
+handoffs. It returns JSON with `root`, `branch`, `head`, `changes` (Git
+porcelain-v2 records) and `commit_gpg_sign`. It works before review
+initialization and disables Git's optional index refresh. Detached HEAD has
+a null `branch`. An unborn branch has a null `head`. The existing `status`
+command reports saved review state.
+
+`commit_gpg_sign` reports the effective Git signing preference inherited by
+`commit-project`. It defaults to false when unset. If the value is null
+(unavailable) or conflicts with the owner's instructions, stop before
+committing and ask the owner. The helper leaves the setting unchanged.
+
 Direct `git branch`, `git config` and `git worktree` still prompt, including
 read-only forms: a narrower allow cannot override a matching Codex prompt rule.
 Use the approved inspection command from the outset; it accepts no arbitrary

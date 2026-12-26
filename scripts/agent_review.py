@@ -157,6 +157,8 @@ def checkout_status_guidance(root: Path) -> str:
         f"`{script_command(root)} checkout-status` without extra arguments to inspect "
         "the live branch, HEAD and working-tree changes before work or a commit. "
         "It works without review state. `status` reports the saved review handoff instead. "
+        "`commit_gpg_sign` reports Git's signing preference for `commit-project` (false by default). "
+        "If it is null or conflicts with the requested signing policy, stop before committing and ask the owner. "
         "Raw git branch/config/worktree commands can prompt even for inspection."
     )
 
@@ -1037,8 +1039,22 @@ def command_import_artifact(args: argparse.Namespace) -> int:
     return 0
 
 
+def commit_signing_preference(root: Path) -> bool | None:
+    # GIT_CONFIG redirects only 'git config'. Match the sources used by 'git commit'.
+    env = os.environ.copy()
+    env.pop("GIT_CONFIG", None)
+    result = subprocess.run(
+        ["git", "config", "--type=bool", "--default=false", "--get", "commit.gpgSign"],
+        cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    )
+    if result.returncode:
+        return None
+    return {b"true": True, b"false": False}.get(result.stdout.strip())
+
+
 def command_checkout_status(args: argparse.Namespace) -> int:
-    root = repo_root()
+    # main already validated --repo and changed to that checkout's root.
+    root = Path.cwd() if args.repo is not None else repo_root()
     output = run_git([
         "--no-optional-locks", "status", "--porcelain=v2", "--branch",
         "--untracked-files=normal",
@@ -1058,6 +1074,7 @@ def command_checkout_status(args: argparse.Namespace) -> int:
         "branch": None if branch == "(detached)" else branch,
         "head": None if head == "(initial)" else head,
         "changes": changes,
+        "commit_gpg_sign": commit_signing_preference(root),
     }, indent=2))
     return 0
 
