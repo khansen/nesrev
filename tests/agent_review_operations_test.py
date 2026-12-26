@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 import agent_review as review
 import agent_review_smoke as smoke
+import nes_graphics
 
 
 class OperationsTests(unittest.TestCase):
@@ -366,6 +367,40 @@ class OperationsTests(unittest.TestCase):
             "review-analogue", "demo", "search", "Table", expected=2).stderr)
         self.assertIn("directly under projects/prior/reference/", self.run_command(
             "review-analogue", "demo", "compare", "528", "3", expected=2).stderr)
+
+    def test_analogue_header_matches_graphics_reader(self):
+        path = self.root / "layout.nes"
+        for label, fields, start, prg_units, chr_units in (
+                ("legacy trainer", (1, 1, 4, 0, 0, 0xff), 528, 1, 1),
+                ("empty PRG", (0, 1, 0, 0, 0, 0), 16, 0, 1),
+                ("NES 2.0 PRG high bits", (0, 1, 0, 8, 0, 1), 16, 256, 1),
+                ("NES 2.0 CHR high bits", (1, 2, 4, 8, 0, 0x10), 528, 1, 258)):
+            with self.subTest(label=label):
+                header = b"NES\x1a" + bytes(fields) + bytes(6)
+                image = (header + bytes(start - 16) + b"P" * (prg_units * 16384)
+                         + b"C" * (chr_units * 8192) + b"tail")
+                path.write_bytes(image)
+                prg, chr_data = nes_graphics.read_ines(path)
+                layout = review.review_ines_layout(header, len(image), path.name)
+                self.assertEqual(layout, (start, len(prg), len(chr_data)))
+                self.assertEqual(image[start:start + len(prg)], prg)
+
+    def test_analogue_header_matches_graphics_refusals(self):
+        path = self.root / "invalid.nes"
+        prefix = b"NES\x1a"
+        for image, reason in (
+                (bytes(16), "not an iNES"),
+                (prefix + bytes(11), "not an iNES"),
+                (prefix + bytes([0, 0, 0, 8, 0, 0x0f]) + bytes(6), "exponent-multiplier"),
+                (prefix + bytes([0, 0, 0, 8, 0, 0xf0]) + bytes(6), "exponent-multiplier"),
+                (prefix + bytes([1, 0, 4]) + bytes(9 + 512 + 16384 - 1), "truncated"),
+                (prefix + bytes([1, 1]) + bytes(10 + 16384 + 8192 - 1), "truncated")):
+            with self.subTest(header=image[:16], length=len(image)):
+                path.write_bytes(image)
+                with self.assertRaisesRegex(nes_graphics.GraphicsError, reason):
+                    nes_graphics.read_ines(path)
+                with self.assertRaisesRegex(review.UserError, reason):
+                    review.review_ines_layout(image[:16], len(image), path.name)
 
     def test_analogue_rom_uses_guarded_opens_and_checked_layout(self):
         self.prepare_analogue()

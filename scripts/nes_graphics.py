@@ -54,8 +54,9 @@ class GraphicsError(Exception):
     pass
 
 
-def ines_layout(data, file_size, path):
-    """Return PRG start, PRG size and CHR size from just the header and file length."""
+def read_ines(path):
+    """Return (prg, chr) bytes from an iNES or NES 2.0 file."""
+    data = Path(path).read_bytes()
     if len(data) < HEADER_SIZE or data[:4] != INES_MAGIC:
         raise GraphicsError(f"not an iNES file: {path}")
     prg_units, chr_units = data[4], data[5]
@@ -66,15 +67,8 @@ def ines_layout(data, file_size, path):
         chr_units |= (data[9] >> 4) << 8
     offset = HEADER_SIZE + (TRAINER_SIZE if data[6] & 0x04 else 0)
     prg_size, chr_size = prg_units * PRG_UNIT, chr_units * CHR_UNIT
-    if file_size < offset + prg_size + chr_size:
+    if len(data) < offset + prg_size + chr_size:
         raise GraphicsError(f"truncated iNES file: {path}")
-    return offset, prg_size, chr_size
-
-
-def read_ines(path):
-    """Return (prg, chr) bytes from an iNES or NES 2.0 file."""
-    data = Path(path).read_bytes()
-    offset, prg_size, chr_size = ines_layout(data, len(data), path)
     prg = data[offset:offset + prg_size]
     return prg, data[offset + prg_size:offset + prg_size + chr_size]
 

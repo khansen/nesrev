@@ -1615,16 +1615,34 @@ def review_analogue(root: Path, project: str, head: str) -> str:
     return analogue
 
 
+def review_ines_layout(header: bytes, file_size: int, name: str) -> tuple[int, int, int]:
+    """Match read_ines using only the header and the length of the guarded file."""
+    # Structured review tickets pin nes_graphics.py by hash. Keep the bounded
+    # reader here and check it against read_ines in the compatibility tests.
+    from nes_graphics import CHR_UNIT, HEADER_SIZE, INES_MAGIC, PRG_UNIT, TRAINER_SIZE
+
+    if len(header) < HEADER_SIZE or header[:4] != INES_MAGIC:
+        raise UserError(f"not an iNES file: {name}")
+    prg_units, chr_units = header[4], header[5]
+    if header[7] & 0x0C == 0x08:
+        if header[9] & 0x0F == 0x0F or header[9] >> 4 == 0x0F:
+            raise UserError("NES 2.0 exponent-multiplier sizes are not supported")
+        prg_units |= (header[9] & 0x0F) << 8
+        chr_units |= (header[9] >> 4) << 8
+    start = HEADER_SIZE + (TRAINER_SIZE if header[6] & 0x04 else 0)
+    prg_size, chr_size = prg_units * PRG_UNIT, chr_units * CHR_UNIT
+    if file_size < start + prg_size + chr_size:
+        raise UserError(f"truncated iNES file: {name}")
+    return start, prg_size, chr_size
+
+
 def reference_program(root: Path, project: str, head: str) -> tuple[dict, bytes]:
-    from nes_graphics import GraphicsError, HEADER_SIZE, ines_layout
+    from nes_graphics import HEADER_SIZE
 
     config = review_text(root, project, head, f"projects/{project}/project.conf")
     name = reference_name(config, project)
     with open_reference(root, name) as (fd, size):
-        try:
-            start, length, _ = ines_layout(os.pread(fd, HEADER_SIZE, 0), size, name)
-        except GraphicsError as exc:
-            raise UserError(str(exc)) from exc
+        start, length, _ = review_ines_layout(os.pread(fd, HEADER_SIZE, 0), size, name)
         if not 0 < length <= 4 * 1024 * 1024:
             raise UserError("comparison requires a nonempty PRG of at most 4 MiB")
         data = os.pread(fd, length, start)
