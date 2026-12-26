@@ -19,7 +19,7 @@ import stat
 import subprocess
 import sys
 import time
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -409,6 +409,14 @@ def reviewer_inspection_guidance(root: Path, project: str) -> str:
         f"Use `{command} review-rom {project} OFFSET LENGTH` for a hex dump from the configured "
         "reference ROM. Count from file byte zero including the header. Use decimal or 0x values, "
         "1–512 bytes per call. Both require the current review head.\n\n"
+        "For the pass 1 analogue, use the following before requesting shell searches or a comparison script. "
+        f"`{command} review-analogue {project} search 'PATTERN'` searches its committed assembly "
+        "with the same expression and next_line rules. "
+        f"`{command} review-analogue {project} compare OFFSET LENGTH [OFFSET LENGTH ...]` "
+        "finds exact active PRG spans in the analogue PRG. Use file offsets including header and trainer, "
+        "in decimal or 0x. Supply 1–32 pairs, 1–512 bytes each, at most 4096 bytes total. "
+        "Check truncated before claiming uniqueness. Verify the readers in both projects before naming shared data. "
+        "Independent calculations outside these commands still need the usual approval.\n\n"
         f"Keep all reviewer scratch files under `projects/{project}/tmp/`, including "
         "drafts, extracts, notes, and temporary scripts. Use native file-writing/editing tools to create "
         "or update scratch files from the outset. File-edit grants do not authorize shell "
@@ -1469,11 +1477,15 @@ def review_text(root: Path, project: str, head: str, name: str) -> str:
 def command_review_search(args: argparse.Namespace) -> int:
     root = repo_root().resolve()
     _, head = review_range(root, args.project)
+    return search_committed(root, head, args.project, args.path, args)
+
+
+def search_committed(root: Path, head: str, project: str, path: str, args: argparse.Namespace) -> int:
     if not 1 <= len(args.pattern) <= 512 or any(c in args.pattern for c in "\r\n\0"):
         raise UserError("expected a single-line expression of 1–512 characters")
     if args.start < 1:
         raise UserError("start line must be positive")
-    source = io.StringIO(review_text(root, args.project, head, args.path))
+    source = io.StringIO(review_text(root, project, head, path))
     for _ in range(args.start - 1):
         if not source.readline():
             break
@@ -1504,32 +1516,38 @@ def command_review_search(args: argparse.Namespace) -> int:
             next_line = match["line"]
             break
         matches.append(match)
-    print(json.dumps({"review_head": head, "path": args.path, "matches": matches, "next_line": next_line}))
+    print(json.dumps({"review_head": head, "path": path, "matches": matches, "next_line": next_line}))
     return 0
 
 
-def reference_name(config: str, project: str) -> str:
-    """Accept a single literal reference assignment without sourcing project.conf."""
+def configured_file(config: str, project: str, keys: tuple[str, ...], folder: str, extension: str) -> str:
+    """Accept one literal filename without sourcing project.conf."""
     values = []
+    assignment = re.compile(r"^\s*(?:export\s+)?(?:" + "|".join(keys) + r")\b")
     for line in config.split("\n"):
-        if re.match(r"^\s*(?:export\s+)?REF_(?:NES|BIN)\b", line):
+        if assignment.match(line):
             try:
                 tokens = shlex.split(line, comments=True)
             except ValueError as exc:
-                raise UserError("invalid reference assignment") from exc
+                raise UserError(f"invalid {folder} assignment") from exc
             if tokens[:1] == ["export"]:
                 tokens = tokens[1:]
-            if len(tokens) != 1 or not tokens[0].startswith(("REF_NES=", "REF_BIN=")):
-                raise UserError("expected a literal reference assignment")
+            if len(tokens) != 1 or not tokens[0].startswith(tuple(key + "=" for key in keys)):
+                raise UserError(f"expected a literal {folder} assignment")
             values.append(tokens[0].split("=", 1)[1])
-    prefix = f"projects/{project}/reference/"
-    filename = r"[A-Za-z0-9][A-Za-z0-9_. ()-]*\.(?i:nes)"
+    prefix = f"projects/{project}/{folder}/"
+    filename = rf"[A-Za-z0-9][A-Za-z0-9_. ()-]*\.(?i:{extension})"
     if len(values) != 1 or not re.fullmatch(re.escape(prefix) + filename, values[0]):
-        raise UserError(f"expected one literal .nes file directly under {prefix} in project.conf")
+        raise UserError(f"expected one literal .{extension} file directly under {prefix} in project.conf")
     return values[0]
 
 
-def read_reference_window(root: Path, name: str, offset: int, length: int) -> bytes:
+def reference_name(config: str, project: str) -> str:
+    return configured_file(config, project, ("REF_NES", "REF_BIN"), "reference", "nes")
+
+
+@contextmanager
+def open_reference(root: Path, name: str):
     # Open each component relative to its parent so a swapped link cannot
     # redirect this untracked input. Nonblocking opens also let us reject FIFOs.
     flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
@@ -1548,14 +1566,19 @@ def read_reference_window(root: Path, name: str, offset: int, length: int) -> by
                 raise UserError("expected a regular reference ROM with one link")
             if info.st_size < 16 or os.pread(fd, 4, 0) != b"NES\x1a":
                 raise UserError("reference is missing its iNES header")
-            if offset + length > info.st_size:
-                raise UserError("range extends past the reference ROM")
-            data = os.pread(fd, length, offset)
-            if len(data) != length:
-                raise UserError("short read from reference ROM")
-            return data
+            yield fd, info.st_size
     except OSError as exc:
         raise UserError(f"cannot read reference ROM: {exc}") from exc
+
+
+def read_reference_window(root: Path, name: str, offset: int, length: int) -> bytes:
+    with open_reference(root, name) as (fd, size):
+        if offset + length > size:
+            raise UserError("range extends past the reference ROM")
+        data = os.pread(fd, length, offset)
+        if len(data) != length:
+            raise UserError("short read from reference ROM")
+        return data
 
 
 def rom_number(value: str) -> int:
@@ -1576,6 +1599,70 @@ def command_review_rom(args: argparse.Namespace) -> int:
     data = read_reference_window(root, name, args.offset, args.length)
     rows = [{"offset": args.offset + i, "hex": data[i:i + 16].hex(" ")} for i in range(0, len(data), 16)]
     print(json.dumps({"review_head": head, "path": name, "rows": rows}, indent=2))
+    return 0
+
+
+def review_analogue(root: Path, project: str, head: str) -> str:
+    from scorecard_analogue import analogue_from_text
+
+    path = f"projects/{project}/docs/reverse_engineering/PROGRESS_SCORECARD.md"
+    try:
+        analogue = analogue_from_text(review_text(root, project, head, path), path, unique=True)
+    except ValueError as exc:
+        raise UserError(str(exc)) from exc
+    if not analogue or analogue in {"none", project.lower()} or not PROJECT_RE.fullmatch(analogue):
+        raise UserError("expected a distinct pass-1 analogue at the review head")
+    return analogue
+
+
+def reference_program(root: Path, project: str, head: str) -> tuple[dict, bytes]:
+    from nes_graphics import GraphicsError, HEADER_SIZE, ines_layout
+
+    config = review_text(root, project, head, f"projects/{project}/project.conf")
+    name = reference_name(config, project)
+    with open_reference(root, name) as (fd, size):
+        try:
+            start, length, _ = ines_layout(os.pread(fd, HEADER_SIZE, 0), size, name)
+        except GraphicsError as exc:
+            raise UserError(str(exc)) from exc
+        if not 0 < length <= 4 * 1024 * 1024:
+            raise UserError("comparison requires a nonempty PRG of at most 4 MiB")
+        data = os.pread(fd, length, start)
+        if len(data) != length:
+            raise UserError("short read from reference PRG")
+    return {"project": project, "prg_start": start, "prg_bytes": length,
+            "prg_sha256": hashlib.sha256(data).hexdigest()}, data
+
+
+def command_review_analogue(args: argparse.Namespace) -> int:
+    root = repo_root().resolve()
+    _, head = review_range(root, args.project)
+    analogue = review_analogue(root, args.project, head)
+    if args.action == "search":
+        config = review_text(root, analogue, head, f"projects/{analogue}/project.conf")
+        path = configured_file(config, analogue, ("ASM_FILE",), "asm", "asm")
+        return search_committed(root, head, analogue, path, args)
+
+    if len(args.spans) % 2 or not 2 <= len(args.spans) <= 64:
+        raise UserError("expected 1–32 offset/length pairs")
+    pairs = list(zip(args.spans[::2], args.spans[1::2]))
+    if any(not 1 <= n <= 512 for _, n in pairs) or sum(n for _, n in pairs) > 4096:
+        raise UserError("expected 1–512 bytes per span and at most 4096 bytes total")
+    source, program = reference_program(root, args.project, head)
+    target, other = reference_program(root, analogue, head)
+    rows = []
+    for offset, length in pairs:
+        pos = offset - source["prg_start"]
+        if pos < 0 or pos + length > len(program):
+            raise UserError("each span must be wholly inside the active PRG")
+        span = program[pos:pos + length]
+        matches = []
+        hit = other.find(span)
+        while hit != -1 and len(matches) < 16:
+            matches.append(target["prg_start"] + hit)
+            hit = other.find(span, hit + 1)
+        rows.append({"offset": offset, "length": length, "match_offsets": matches, "truncated": hit != -1})
+    print(json.dumps({"review_head": head, "source": source, "analogue": target, "spans": rows}))
     return 0
 
 
@@ -1857,6 +1944,17 @@ def build_parser() -> argparse.ArgumentParser:
     rom.add_argument("offset", type=rom_number, help="file byte offset including the header")
     rom.add_argument("length", type=rom_number)
     rom.set_defaults(func=command_review_rom)
+
+    analogue = sub.add_parser("review-analogue", help="inspect the committed pass-1 analogue", allow_abbrev=False)
+    analogue.add_argument("project")
+    analogue.set_defaults(func=command_review_analogue)
+    actions = analogue.add_subparsers(dest="action", required=True)
+    search = actions.add_parser("search", help="search the analogue's committed assembly", allow_abbrev=False)
+    search.add_argument("pattern")
+    search.add_argument("start", type=int, nargs="?", default=1, help="first line to search, one-based")
+    compare = actions.add_parser("compare", help="find active PRG spans in the analogue PRG", allow_abbrev=False)
+    compare.add_argument("spans", nargs="+", type=rom_number, metavar="NUMBER",
+                         help="pairs of file offset (including header) and byte count")
 
     search = sub.add_parser("find-project-symbols", help="read whole-symbol uses in one project text file", allow_abbrev=False)
     search.add_argument("project")
